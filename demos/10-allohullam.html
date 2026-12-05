@@ -265,7 +265,7 @@
       ctx.fillRect(x0 - 10, cy - 42, 10, 84);
       ctx.fillRect(x1, cy - 42, 10, 84);
 
-      // Antinodes (duzzadóhely)
+      // Antinodes
       for (let k = 0; k < state.n; k++) {
         const u = (k + 0.5) / state.n;
         const ax = x0 + u * lenPx;
@@ -290,7 +290,7 @@
         }
       }
 
-      // Nodes (csomópont)
+      // Nodes
       for (let k = 0; k <= state.n; k++) {
         const u = k / state.n;
         const nx = x0 + u * lenPx;

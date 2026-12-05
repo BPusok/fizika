@@ -86,8 +86,8 @@
 
     function selfTest() {
       const r1 = dopplerFrequencies(500, 34, 340);
-      console.assert(Math.abs(r1.fAhead - (500 * 340) / (340 - 34)) < 1e-9, 'f_előtt formula mismatch');
-      console.assert(Math.abs(r1.fBehind - (500 * 340) / (340 + 34)) < 1e-9, 'f_mögött formula mismatch');
+      console.assert(Math.abs(r1.fAhead - (500 * 340) / (340 - 34)) < 1e-9, 'fAhead formula mismatch');
+      console.assert(Math.abs(r1.fBehind - (500 * 340) / (340 + 34)) < 1e-9, 'fBehind formula mismatch');
       console.assert(r1.fAhead > 500 && r1.fBehind < 500, 'Approaching must be higher, receding lower');
 
       const r0 = dopplerFrequencies(440, 0, 340);
