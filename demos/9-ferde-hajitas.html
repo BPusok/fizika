@@ -6,11 +6,12 @@
   <title>Ferde hajítás – Fizika interaktív</title>
   <link rel="stylesheet" href="../css/style.css">
   <style>
-    #simCanvas { cursor: crosshair; }
+    #simCanvas { cursor: crosshair; touch-action: manipulation; }
     .guess-hint {
       position: absolute;
       top: 10px;
       left: 12px;
+      max-width: calc(100% - 24px);
       background: rgba(213, 94, 0, 0.92);
       color: #fff;
       font-size: 0.95rem;

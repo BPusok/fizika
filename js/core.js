@@ -288,6 +288,7 @@
       else if (e.key === 'f' || e.key === 'F') toggleFullscreen();
       else if (e.key === 'h' || e.key === 'H') togglePresenter();
     });
+    window.addEventListener('orientationchange', () => setTimeout(() => window.dispatchEvent(new Event('resize')), 120));
   }
 
   global.Phys = {
