@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lejtő és súrlódás — Fizika szimulációk</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Lejtő és súrlódás</h1>
+    <div class="toolbar">
+      <button type="button" data-preset="ice">Jég (μ=0,05)</button>
+      <button type="button" data-preset="wood">Fa–fa (μ₀=0,4, μ=0,3)</button>
+      <button type="button" data-preset="limit">Tapadás határa</button>
+      <button type="button" id="fsBtn">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv"></canvas>
+      </div>
+      <div class="readouts">
+        <div class="stat"><span class="label">Lejtőirányú komponens (G∥)</span><strong class="c-orange" id="rGp">0,0 N</strong></div>
+        <div class="stat"><span class="label">Súrlódási erő (Fₛ)</span><strong class="c-amber" id="rFs">0,0 N</strong></div>
+        <div class="stat"><span class="label">Eredő erő (Fₑ)</span><strong class="c-blue" id="rFe">0,0 N</strong></div>
+        <div class="stat"><span class="label">Gyorsulás (a)</span><strong class="c-purple" id="rA">0,00 m/s²</strong></div>
+        <div class="stat"><span class="label">Sebesség (v)</span><strong class="c-green" id="rV">0,00 m/s</strong></div>
+        <div class="stat"><span class="label">Állapot</span><strong id="rState">Áll – tapad</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" id="playBtn" class="primary">Start</button>
+        <button type="button" id="resetBtn">Újra</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head"><span class="c-blue">Lejtő szöge (α)</span><span class="val" id="vAng"></span></div>
+        <input type="range" id="sAng" min="5" max="60" step="1" value="28">
+      </div>
+      <div class="control">
+        <div class="control-head"><span class="c-purple">Test tömege (m)</span><span class="val" id="vM"></span></div>
+        <input type="range" id="sM" min="0.5" max="10" step="0.5" value="2">
+      </div>
+      <div class="control">
+        <div class="control-head"><span class="c-amber">Tapadási együttható (μ₀)</span><span class="val" id="vMu0"></span></div>
+        <input type="range" id="sMu0" min="0" max="1" step="0.01" value="0.4">
+      </div>
+      <div class="control">
+        <div class="control-head"><span class="c-orange">Csúszási együttható (μ)</span><span class="val" id="vMu"></span></div>
+        <input type="range" id="sMu" min="0" max="1" step="0.01" value="0.3">
+      </div>
+
+      <details>
+        <summary>Képletek</summary>
+        <div class="formulas">
+          <div>G = m·g &nbsp;(g = 9,81 m/s²)</div>
+          <div>G∥ = m·g·sin(α), &nbsp; G⊥ = N = m·g·cos(α)</div>
+          <div>Tapadás: tan(α) ≤ μ₀ ⇒ a = 0, Fₛ = G∥</div>
+          <div>Csúszás: Fₛ = μ·N, &nbsp; a = g·(sin(α) − μ·cos(α))</div>
+        </div>
+      </details>
+
+      <div class="shortcuts">Billentyűk: <strong>Szóköz</strong> Start/Szünet · <strong>R</strong> Újra · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő</div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    'use strict';
+
+    const G_ACC = 9.81;
+
+    function inclineForces(m, deg, mu0, mu, v) {
+      const rad = deg * Math.PI / 180;
+      const effMu = Math.min(mu, mu0);
+      const G = m * G_ACC;
+      const Gp = G * Math.sin(rad);
+      const Gn = G * Math.cos(rad);
+      const N = Gn;
+      const FsMax = mu0 * N;
+      const Fk = effMu * N;
+
+      if (Math.abs(v) < 1e-4 && Gp <= FsMax + 1e-9) {
+        return { G, Gp, Gn, N, Fs: Gp, Fe: 0, a: 0, sliding: false };
+      }
+      const Fe = Gp - Fk;
+      return { G, Gp, Gn, N, Fs: Fk, Fe, a: Fe / m, sliding: true };
+    }
+
+    function selfTest() {
+      // tan(20°) ≈ 0.364 <= 0.4 -> sticks, a = 0
+      const stuck = inclineForces(2, 20, 0.4, 0.3, 0);
+      console.assert(!stuck.sliding && stuck.a === 0, 'Block sticks when tan(alpha) <= mu0');
+      console.assert(Math.abs(stuck.Fs - stuck.Gp) < 1e-9, 'Static friction balances G_parallel');
+
+      // tan(30°) ≈ 0.577 > 0.4 -> slides, a = g*(sin(alpha) - mu*cos(alpha))
+      const slide = inclineForces(2, 30, 0.4, 0.3, 0);
+      const expectedA = G_ACC * (Math.sin(Math.PI / 6) - 0.3 * Math.cos(Math.PI / 6));
+      console.assert(slide.sliding && Math.abs(slide.a - expectedA) < 1e-9, 'Sliding acceleration matches g*(sin - mu*cos)');
+    }
+    selfTest();
+
+    // --- DOM ---
+    const { $, fmt, setupCanvas, drawArrow, bindSlider, bindShortcuts } = Phys;
+    const cv = $('cv');
+    const RAMP_LEN = 6; // meters
+    const cfg = { ang: 28, m: 2, mu0: 0.4, mu: 0.3 };
+    let state = { s: 0.8, v: 0 };
+    let running = false;
+    let lastTs = 0;
+
+    function reset() {
+      running = false;
+      $('playBtn').textContent = 'Start';
+      state = { s: 0.8, v: 0 };
+      updateReadouts();
+      draw();
+    }
+
+    function togglePlay() {
+      running = !running;
+      $('playBtn').textContent = running ? 'Szünet' : 'Start';
+      if (running) lastTs = performance.now();
+    }
+
+    function updateReadouts() {
+      const f = inclineForces(cfg.m, cfg.ang, cfg.mu0, cfg.mu, state.v);
+      $('rGp').textContent = fmt(f.Gp, 1) + ' N';
+      $('rFs').textContent = fmt(f.Fs, 1) + ' N';
+      $('rFe').textContent = fmt(f.Fe, 1) + ' N';
+      $('rA').textContent = fmt(f.a, 2) + ' m/s²';
+      $('rV').textContent = fmt(state.v, 2) + ' m/s';
+      $('rState').textContent = f.sliding ? 'Csúszik' : 'Áll – tapad';
+      $('rState').style.color = f.sliding ? '#d55e00' : '#009e73';
+    }
+
+    function step(dt) {
+      const f = inclineForces(cfg.m, cfg.ang, cfg.mu0, cfg.mu, state.v);
+      if (!f.sliding) {
+        state.v = 0;
+        return;
+      }
+      state.v = Math.max(0, state.v + f.a * dt);
+      state.s += state.v * dt;
+      if (state.s >= RAMP_LEN - 0.5) {
+        state.s = RAMP_LEN - 0.5;
+        running = false;
+        $('playBtn').textContent = 'Start';
+      }
+    }
+
+    function draw() {
+      const { ctx, w, h } = setupCanvas(cv);
+      ctx.clearRect(0, 0, w, h);
+
+      const rad = cfg.ang * Math.PI / 180;
+      const f = inclineForces(cfg.m, cfg.ang, cfg.mu0, cfg.mu, state.v);
+
+      // Fit ramp nicely inside canvas
+      const maxW = w * 0.72;
+      const maxH = h * 0.62;
+      const rampPx = Math.min(maxW / Math.cos(rad), maxH / Math.sin(rad));
+      const baseX = (w - rampPx * Math.cos(rad)) * 0.5 + rampPx * Math.cos(rad);
+      const baseY = h * 0.84;
+      const topX = baseX - rampPx * Math.cos(rad);
+      const topY = baseY - rampPx * Math.sin(rad);
+
+      // Ground
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(20, baseY);
+      ctx.lineTo(w - 20, baseY);
+      ctx.stroke();
+
+      // Ramp triangle
+      ctx.fillStyle = '#e2e8f0';
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(baseX, baseY);
+      ctx.lineTo(topX, baseY);
+      ctx.lineTo(topX, topY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Angle arc at bottom-right vertex (baseX, baseY)
+      ctx.strokeStyle = '#0072b2';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(baseX, baseY, 48, Math.PI, Math.PI + rad);
+      ctx.stroke();
+      ctx.fillStyle = '#0072b2';
+      ctx.font = 'bold 15px system-ui, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText(`α = ${cfg.ang}°`, baseX - 56, baseY - 10);
+
+      // Block position along ramp (0 at top, RAMP_LEN at bottom)
+      const frac = state.s / RAMP_LEN;
+      const bx = topX + frac * (baseX - topX);
+      const by = topY + frac * (baseY - topY);
+      const bw = 54, bh = 38;
+
+      // Unit vectors: along slope down (ux, uy), normal out of slope (nx, ny)
+      const ux = Math.cos(rad), uy = Math.sin(rad);
+      const nx = Math.sin(rad), ny = -Math.cos(rad);
+      const cx = bx + nx * (bh / 2);
+      const cy = by + ny * (bh / 2);
+
+      // Draw block
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(rad);
+      ctx.fillStyle = '#0072b2';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-bw / 2, -bh / 2, bw, bh, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 14px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(fmt(cfg.m, 1) + ' kg', 0, 5);
+      ctx.restore();
+
+      // Force vectors scaled so G is ~110 px
+      const fScale = 110 / Math.max(1, f.G);
+      // G (down)
+      drawArrow(ctx, cx, cy, cx, cy + f.G * fScale, '#0f172a', 'G', 3);
+      // G_perp (into slope)
+      drawArrow(ctx, cx, cy, cx - nx * f.Gn * fScale, cy - ny * f.Gn * fScale, '#cc79a7', 'G⊥', 2.5);
+      // N (out of slope)
+      drawArrow(ctx, cx, cy, cx + nx * f.N * fScale, cy + ny * f.N * fScale, '#009e73', 'N', 3);
+      // G_parallel (down slope)
+      drawArrow(ctx, cx, cy, cx + ux * f.Gp * fScale, cy + uy * f.Gp * fScale, '#d55e00', 'G∥', 3);
+      // Fs (up slope)
+      if (f.Fs > 0.01) {
+        drawArrow(ctx, cx, cy, cx - ux * f.Fs * fScale, cy - uy * f.Fs * fScale, '#e69f00', 'Fₛ', 3);
+      }
+
+      // Critical angle info
+      const critDeg = Math.atan(cfg.mu0) * 180 / Math.PI;
+      ctx.fillStyle = '#475569';
+      ctx.font = 'bold 15px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(`Határszög: arctan(μ₀) = ${fmt(critDeg, 1)}°`, 20, 32);
+    }
+
+    function loop(ts) {
+      if (running) {
+        const dt = Math.min(0.03, (ts - lastTs) / 1000);
+        lastTs = ts;
+        step(dt);
+        updateReadouts();
+        draw();
+      }
+      requestAnimationFrame(loop);
+    }
+
+    const sAng = bindSlider('sAng', 'vAng', (v) => v + '°', (v) => { cfg.ang = v; reset(); });
+    const sM   = bindSlider('sM',   'vM',   (v) => fmt(v, 1) + ' kg', (v) => { cfg.m = v; reset(); });
+    const sMu0 = bindSlider('sMu0', 'vMu0', (v) => fmt(v, 2), (v) => {
+      cfg.mu0 = v;
+      if (cfg.mu > cfg.mu0) {
+        cfg.mu = cfg.mu0;
+        sMu.value = cfg.mu;
+        $('vMu').textContent = fmt(cfg.mu, 2);
+      }
+      reset();
+    });
+    const sMu  = bindSlider('sMu',  'vMu',  (v) => fmt(v, 2), (v) => {
+      cfg.mu = Math.min(v, cfg.mu0);
+      if (v > cfg.mu0) {
+        sMu.value = cfg.mu;
+        $('vMu').textContent = fmt(cfg.mu, 2);
+      }
+      reset();
+    });
+
+    const presets = {
+      ice:   { ang: 15, m: 2, mu0: 0.08, mu: 0.05 },
+      wood:  { ang: 28, m: 2, mu0: 0.40, mu: 0.30 },
+      limit: { ang: 21, m: 2, mu0: 0.40, mu: 0.30 }
+    };
+    document.querySelectorAll('[data-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const p = presets[btn.dataset.preset];
+        Object.assign(cfg, p);
+        sAng.value = p.ang; $('vAng').textContent = p.ang + '°';
+        sM.value   = p.m;   $('vM').textContent   = fmt(p.m, 1) + ' kg';
+        sMu0.value = p.mu0; $('vMu0').textContent = fmt(p.mu0, 2);
+        sMu.value  = p.mu;  $('vMu').textContent  = fmt(p.mu, 2);
+        reset();
+      });
+    });
+
+    $('playBtn').addEventListener('click', togglePlay);
+    $('resetBtn').addEventListener('click', reset);
+    bindShortcuts({ onPlay: togglePlay, onReset: reset });
+    window.addEventListener('resize', draw);
+
+    reset();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

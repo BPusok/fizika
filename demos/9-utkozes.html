@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ütközés-szimulátor — Fizika szimulációk</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Ütközés-szimulátor (1D)</h1>
+    <div class="toolbar">
+      <button type="button" data-preset="elastic">Rugalmas azonos tömeg</button>
+      <button type="button" data-preset="inelastic">Rugalmatlan összetapadás</button>
+      <button type="button" data-preset="heavy">Nehéz vs. könnyű</button>
+      <button type="button" id="fsBtn">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv"></canvas>
+      </div>
+      <div class="readouts">
+        <div class="stat"><span class="label">1. kocsi sebessége (v₁)</span><strong class="c-blue" id="rV1">0,0 m/s</strong></div>
+        <div class="stat"><span class="label">2. kocsi sebessége (v₂)</span><strong class="c-orange" id="rV2">0,0 m/s</strong></div>
+        <div class="stat"><span class="label">Összes lendület (p)</span><strong class="c-green" id="rP">0,0 kg·m/s</strong></div>
+        <div class="stat"><span class="label">Mozgási energia (Eₖ)</span><strong class="c-purple" id="rEk">0,0 J</strong></div>
+        <div class="stat"><span class="label">Energiaveszteség (ΔEₖ)</span><strong class="c-amber" id="rLoss">0,0 J</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" id="playBtn" class="primary">Start</button>
+        <button type="button" id="resetBtn">Újra</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head"><span class="c-blue">1. kocsi tömege (m₁)</span><span class="val" id="vM1"></span></div>
+        <input type="range" id="sM1" min="0.5" max="10" step="0.5" value="2">
+      </div>
+      <div class="control">
+        <div class="control-head"><span class="c-blue">1. kocsi kezdőseb. (v₁)</span><span class="val" id="vV1"></span></div>
+        <input type="range" id="sV1" min="-6" max="6" step="0.5" value="4">
+      </div>
+      <div class="control">
+        <div class="control-head"><span class="c-orange">2. kocsi tömege (m₂)</span><span class="val" id="vM2"></span></div>
+        <input type="range" id="sM2" min="0.5" max="10" step="0.5" value="2">
+      </div>
+      <div class="control">
+        <div class="control-head"><span class="c-orange">2. kocsi kezdőseb. (v₂)</span><span class="val" id="vV2"></span></div>
+        <input type="range" id="sV2" min="-6" max="6" step="0.5" value="0">
+      </div>
+      <div class="control">
+        <div class="control-head"><span class="c-green">Ütközési tényező (e)</span><span class="val" id="vE"></span></div>
+        <input type="range" id="sE" min="0" max="1" step="0.05" value="1">
+      </div>
+
+      <details>
+        <summary>Képletek</summary>
+        <div class="formulas">
+          <div>p = m₁·v₁ + m₂·v₂ = állandó</div>
+          <div>Eₖ = ½·m₁·v₁² + ½·m₂·v₂²</div>
+          <div>e = (v₂' − v₁') / (v₁ − v₂)</div>
+          <div>e = 1: rugalmas &nbsp;|&nbsp; e = 0: teljesen rugalmatlan</div>
+        </div>
+      </details>
+
+      <div class="shortcuts">Billentyűk: <strong>Szóköz</strong> Start/Szünet · <strong>R</strong> Újra · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő</div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    'use strict';
+
+    function collide1D(m1, v1, m2, v2, e) {
+      if (v1 <= v2) return { v1, v2 };
+      const sum = m1 + m2;
+      const p = m1 * v1 + m2 * v2;
+      return {
+        v1: (p + m2 * e * (v2 - v1)) / sum,
+        v2: (p + m1 * e * (v1 - v2)) / sum
+      };
+    }
+
+    function totals(m1, v1, m2, v2) {
+      return {
+        p: m1 * v1 + m2 * v2,
+        ek: 0.5 * m1 * v1 * v1 + 0.5 * m2 * v2 * v2
+      };
+    }
+
+    function selfTest() {
+      // Elastic collision: momentum & kinetic energy conserved
+      const t0 = totals(2, 4, 3, -1);
+      const el = collide1D(2, 4, 3, -1, 1);
+      const tEl = totals(2, el.v1, 3, el.v2);
+      console.assert(Math.abs(tEl.p - t0.p) < 1e-9, 'Elastic momentum conserved');
+      console.assert(Math.abs(tEl.ek - t0.ek) < 1e-9, 'Elastic energy conserved');
+
+      // Completely inelastic: momentum conserved, velocities equal, energy decreases
+      const inel = collide1D(2, 4, 3, -1, 0);
+      const tIn = totals(2, inel.v1, 3, inel.v2);
+      console.assert(Math.abs(tIn.p - t0.p) < 1e-9, 'Inelastic momentum conserved');
+      console.assert(Math.abs(inel.v1 - inel.v2) < 1e-9, 'Inelastic carts stick together');
+      console.assert(tIn.ek < t0.ek, 'Inelastic collision loses kinetic energy');
+
+      // Equal masses elastic: velocities swap
+      const sw = collide1D(2, 5, 2, 0, 1);
+      console.assert(Math.abs(sw.v1) < 1e-9 && Math.abs(sw.v2 - 5) < 1e-9, 'Equal mass elastic swap');
+    }
+    selfTest();
+
+    // --- DOM ---
+    const { $, fmt, setupCanvas, drawArrow, bindSlider, bindShortcuts } = Phys;
+    const cv = $('cv');
+    const TRACK_LEN = 14;
+    const cfg = { m1: 2, m2: 2, v1: 4, v2: 0, e: 1 };
+    let state = { x1: 3.5, x2: 8.5, v1: 4, v2: 0, ek0: 16, collided: false };
+    let running = false;
+    let lastTs = 0;
+
+    const halfWidth = (m) => 0.42 + 0.04 * m;
+
+    function reset() {
+      running = false;
+      $('playBtn').textContent = 'Start';
+      const ek0 = totals(cfg.m1, cfg.v1, cfg.m2, cfg.v2).ek;
+      state = { x1: 3.5, x2: 8.5, v1: cfg.v1, v2: cfg.v2, ek0, collided: false };
+      updateReadouts();
+      draw();
+    }
+
+    function togglePlay() {
+      running = !running;
+      $('playBtn').textContent = running ? 'Szünet' : 'Start';
+      if (running) lastTs = performance.now();
+    }
+
+    function updateReadouts() {
+      const { p, ek } = totals(cfg.m1, state.v1, cfg.m2, state.v2);
+      const loss = Math.max(0, state.ek0 - ek);
+      $('rV1').textContent = fmt(state.v1, 2) + ' m/s';
+      $('rV2').textContent = fmt(state.v2, 2) + ' m/s';
+      $('rP').textContent = fmt(p, 2) + ' kg·m/s';
+      $('rEk').textContent = fmt(ek, 2) + ' J';
+      $('rLoss').textContent = fmt(loss, 2) + ' J';
+    }
+
+    function step(dt) {
+      const hw1 = halfWidth(cfg.m1);
+      const hw2 = halfWidth(cfg.m2);
+      state.x1 += state.v1 * dt;
+      state.x2 += state.v2 * dt;
+
+      if (state.x1 + hw1 >= state.x2 - hw2 && state.v1 > state.v2) {
+        const res = collide1D(cfg.m1, state.v1, cfg.m2, state.v2, cfg.e);
+        state.v1 = res.v1;
+        state.v2 = res.v2;
+        const mid = (state.x1 + hw1 + state.x2 - hw2) * 0.5;
+        state.x1 = mid - hw1;
+        state.x2 = mid + hw2;
+        state.collided = true;
+      }
+
+      // Stop cleanly at track bumpers so post-collision p and Ek stay readable
+      if (state.x1 - hw1 <= 0.1 || state.x2 + hw2 >= TRACK_LEN - 0.1) {
+        state.x1 = Math.max(hw1 + 0.1, state.x1);
+        state.x2 = Math.min(TRACK_LEN - hw2 - 0.1, state.x2);
+        running = false;
+        $('playBtn').textContent = 'Start';
+      }
+    }
+
+    function draw() {
+      const { ctx, w, h } = setupCanvas(cv);
+      ctx.clearRect(0, 0, w, h);
+
+      const pad = 42;
+      const trackY = h * 0.62;
+      const scale = (w - 2 * pad) / TRACK_LEN;
+      const toX = (m) => pad + m * scale;
+
+      // Track & ticks
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(pad, trackY);
+      ctx.lineTo(w - pad, trackY);
+      ctx.stroke();
+
+      // Bumpers
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(pad - 8, trackY - 36, 8, 40);
+      ctx.fillRect(w - pad, trackY - 36, 8, 40);
+
+      ctx.fillStyle = '#475569';
+      ctx.font = '14px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      for (let m = 0; m <= TRACK_LEN; m += 2) {
+        const x = toX(m);
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(x, trackY);
+        ctx.lineTo(x, trackY + 8);
+        ctx.stroke();
+        ctx.fillText(m + ' m', x, trackY + 24);
+      }
+
+      // Draw carts
+      const carts = [
+        { x: state.x1, v: state.v1, m: cfg.m1, color: '#0072b2', name: '1' },
+        { x: state.x2, v: state.v2, m: cfg.m2, color: '#d55e00', name: '2' }
+      ];
+      for (const c of carts) {
+        const hw = halfWidth(c.m) * scale;
+        const ch = 46 + c.m * 3.5;
+        const cx = toX(c.x);
+        const top = trackY - ch - 10;
+
+        // Wheels
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.arc(cx - hw * 0.55, trackY - 6, 7, 0, Math.PI * 2);
+        ctx.arc(cx + hw * 0.55, trackY - 6, 7, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Body
+        ctx.fillStyle = c.color;
+        ctx.beginPath();
+        ctx.roundRect(cx - hw, top, hw * 2, ch, 8);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 16px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(fmt(c.m, 1) + ' kg', cx, top + ch * 0.58);
+
+        // Velocity arrow
+        const arrowY = top - 20;
+        const vxPx = c.v * 22;
+        if (Math.abs(c.v) > 0.05) {
+          drawArrow(ctx, cx, arrowY, cx + vxPx, arrowY, c.color, `v${c.name} = ${fmt(c.v, 1)} m/s`, 3.5);
+        } else {
+          ctx.fillStyle = c.color;
+          ctx.font = 'bold 14px system-ui, sans-serif';
+          ctx.fillText(`v${c.name} = 0 m/s`, cx, arrowY + 4);
+        }
+      }
+
+      // Status banner
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 16px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      const label = state.collided
+        ? (cfg.e === 0 ? 'Összetapadtak (rugalmatlan ütközés)' : cfg.e === 1 ? 'Rugalmas ütközés megtörtént' : 'Részben rugalmas ütközés megtörtént')
+        : 'Ütközés előtt';
+      ctx.fillText(label, pad, 34);
+    }
+
+    function loop(ts) {
+      if (running) {
+        const dt = Math.min(0.03, (ts - lastTs) / 1000);
+        lastTs = ts;
+        const sub = 6;
+        for (let i = 0; i < sub && running; i++) step(dt / sub);
+        updateReadouts();
+        draw();
+      }
+      requestAnimationFrame(loop);
+    }
+
+    const sM1 = bindSlider('sM1', 'vM1', (v) => fmt(v, 1) + ' kg', (v) => { cfg.m1 = v; reset(); });
+    const sV1 = bindSlider('sV1', 'vV1', (v) => fmt(v, 1) + ' m/s', (v) => { cfg.v1 = v; reset(); });
+    const sM2 = bindSlider('sM2', 'vM2', (v) => fmt(v, 1) + ' kg', (v) => { cfg.m2 = v; reset(); });
+    const sV2 = bindSlider('sV2', 'vV2', (v) => fmt(v, 1) + ' m/s', (v) => { cfg.v2 = v; reset(); });
+    const sE  = bindSlider('sE',  'vE',  (v) => fmt(v, 2), (v) => { cfg.e = v; reset(); });
+
+    const presets = {
+      elastic:   { m1: 2, v1: 4, m2: 2, v2: 0, e: 1 },
+      inelastic: { m1: 2, v1: 4, m2: 2, v2: 0, e: 0 },
+      heavy:     { m1: 5, v1: 3, m2: 1, v2: -2, e: 1 }
+    };
+    document.querySelectorAll('[data-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const p = presets[btn.dataset.preset];
+        Object.assign(cfg, p);
+        sM1.value = p.m1; $('vM1').textContent = fmt(p.m1, 1) + ' kg';
+        sV1.value = p.v1; $('vV1').textContent = fmt(p.v1, 1) + ' m/s';
+        sM2.value = p.m2; $('vM2').textContent = fmt(p.m2, 1) + ' kg';
+        sV2.value = p.v2; $('vV2').textContent = fmt(p.v2, 1) + ' m/s';
+        sE.value  = p.e;  $('vE').textContent  = fmt(p.e, 2);
+        reset();
+      });
+    });
+
+    $('playBtn').addEventListener('click', togglePlay);
+    $('resetBtn').addEventListener('click', reset);
+    bindShortcuts({ onPlay: togglePlay, onReset: reset });
+    window.addEventListener('resize', draw);
+
+    reset();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

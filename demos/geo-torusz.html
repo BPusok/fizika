@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tórusz (3D · Forgástest) – Geometria interaktív</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Tórusz (3D · Forgástest)</h1>
+    <div class="toolbar">
+      <button type="button" id="preClassic" class="active">Klasszikus tórusz</button>
+      <button type="button" id="preHalf">Félbevágott (180°)</button>
+      <button type="button" id="preHorn">Szarv-tórusz (R = r)</button>
+      <button type="button" id="preTokamak">Tokamak gyűrű</button>
+      <button type="button" id="fsBtn" title="Teljes képernyő (F)">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv" class="orbit"></canvas>
+        <div class="overlay-hint" id="hint">Húzd a forgatáshoz · két ujjal nagyítás · kattints az értékekre kézi megadáshoz</div>
+        <div class="view-pills" aria-label="Nézetek">
+          <button type="button" class="vbtn active" data-view="3d">3D</button>
+          <button type="button" class="vbtn" data-view="front">Elölnézet</button>
+          <button type="button" class="vbtn" data-view="top">Felülnézet</button>
+        </div>
+      </div>
+
+      <div class="readouts">
+        <div class="stat"><span class="label">R</span><strong id="oR">–</strong></div>
+        <div class="stat"><span class="label">r</span><strong id="or">–</strong></div>
+        <div class="stat"><span class="label">Keresztmetszet</span><strong id="oCross">–</strong></div>
+        <div class="stat"><span class="label">Középkör</span><strong id="oCenter">–</strong></div>
+        <div class="stat"><span class="label">Felszín (A)</span><strong id="oA">–</strong></div>
+        <div class="stat"><span class="label">Térfogat (V)</span><strong id="oV">–</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" id="cutAnimBtn" class="primary">Metszet animáció</button>
+        <button type="button" id="resetBtn">Alaphelyzet</button>
+      </div>
+
+      <div class="row">
+        <button type="button" id="spinBtn">Auto-forgatás</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="slCut"><span class="dot" style="background:var(--c-green)"></span>Metszet nyitása</label>
+          <span class="val" id="vCut">0°</span>
+        </div>
+        <input id="slCut" type="range" min="0" max="180" step="1" value="0">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="slR"><span class="dot" style="background:var(--c-blue)"></span>Nagy sugár (R)</label>
+          <span class="val" id="vR">6,0 cm</span>
+        </div>
+        <input id="slR" type="range" min="3" max="9" step="0.5" value="6">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="slr"><span class="dot" style="background:var(--c-purple)"></span>Csősugár (r)</label>
+          <span class="val" id="vr">2,2 cm</span>
+        </div>
+        <input id="slr" type="range" min="1" max="5" step="0.1" value="2.2">
+      </div>
+
+      <div class="part-toggles">
+        <label class="toggle-row"><input id="chkMantle" type="checkbox" checked><span><span class="dot" style="background:var(--c-orange)"></span>Tórusz palást</span></label>
+        <label class="toggle-row"><input id="chkCap" type="checkbox" checked><span><span class="dot" style="background:var(--c-green)"></span>Keresztmetszet (πr²)</span></label>
+        <label class="toggle-row"><input id="chkCenter" type="checkbox" checked><span><span class="dot" style="background:var(--c-blue)"></span>Középkör (2πR)</span></label>
+        <label class="toggle-row"><input id="chkRadii" type="checkbox" checked><span><span class="dot" style="background:var(--c-purple)"></span>R és r sugár</span></label>
+      </div>
+
+      <details>
+        <summary>Képletek (tórusz · Pappus–Guldin)</summary>
+        <div class="formulas">
+          <div><span class="c-green">Tₘ</span> = π·<span class="c-purple">r</span>² &nbsp;|&nbsp; <span class="c-blue">K</span> = 2π·<span class="c-blue">R</span></div>
+          <div><span class="c-orange">A</span> = (2π·<span class="c-purple">r</span>)·(2π·<span class="c-blue">R</span>) = 4π²·<span class="c-blue">R</span>·<span class="c-purple">r</span></div>
+          <div>V = <span class="c-green">Tₘ</span>·<span class="c-blue">K</span> = 2π²·<span class="c-blue">R</span>·<span class="c-purple">r</span>²</div>
+          <div>x = (<span class="c-blue">R</span> + <span class="c-purple">r</span>·cos v)·cos u</div>
+          <div>z = (<span class="c-blue">R</span> + <span class="c-purple">r</span>·cos v)·sin u · y = <span class="c-purple">r</span>·sin v</div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>Szóköz</strong> metszet · <strong>R</strong> alaphelyzet · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      // --- Pure geometry & Pappus-Guldin metrics ---
+      function torusPoint(R, r, u, v) {
+        const ring = R + r * Math.cos(v);
+        return {
+          x: ring * Math.cos(u),
+          y: r * Math.sin(v),
+          z: ring * Math.sin(u)
+        };
+      }
+
+      function torusMetrics(R, r) {
+        const crossArea = Math.PI * r * r;
+        const centerLen = 2 * Math.PI * R;
+        const A = 4 * Math.PI * Math.PI * R * r;
+        const V = 2 * Math.PI * Math.PI * R * r * r;
+        return { crossArea, centerLen, A, V };
+      }
+
+      function selfTest() {
+        const m1 = torusMetrics(6, 2.2);
+        console.assert(Math.abs(m1.A - 4 * Math.PI * Math.PI * 6 * 2.2) < 1e-9, 'Torus A', m1.A);
+        console.assert(Math.abs(m1.V - 2 * Math.PI * Math.PI * 6 * 2.2 * 2.2) < 1e-9, 'Torus V', m1.V);
+        console.assert(Math.abs(m1.V - m1.crossArea * m1.centerLen) < 1e-9, 'Pappus-Guldin', m1);
+
+        const m2 = torusMetrics(4, 4);
+        console.assert(Math.abs(m2.V - m2.crossArea * m2.centerLen) < 1e-9, 'Horn torus V', m2);
+
+        const p0 = torusPoint(6, 2, 0, 0);
+        console.assert(Math.abs(p0.x - 8) < 1e-9 && Math.abs(p0.y) < 1e-9 && Math.abs(p0.z) < 1e-9, 'torusPoint', p0);
+      }
+      selfTest();
+
+      // --- DOM ---
+      const { $, fmt, setupCanvas, bindSlider, updateSliderFill, bindShortcuts, shadeColor, faceNormal, attachOrbit } = window.Phys;
+      const cv = $('cv');
+
+      const st = {
+        R: 6, r: 2.2, cutDeg: 0,
+        yaw: 0.65, pitch: 0.42, zoom: 1,
+        autoSpin: false,
+        animCut: null,
+        showMantle: true, showCap: true, showCenter: true, showRadii: true
+      };
+
+      const SEGS_U = 44;
+      const SEGS_V = 24;
+
+      function project(x, y, z, cx, cy, scale) {
+        const cyaw = Math.cos(st.yaw), syaw = Math.sin(st.yaw);
+        const x1 = x * cyaw + z * syaw;
+        const z1 = -x * syaw + z * cyaw;
+        const cp = Math.cos(st.pitch), sp = Math.sin(st.pitch);
+        const y2 = y * cp - z1 * sp;
+        const z2 = y * sp + z1 * cp;
+        const dist = 48;
+        const persp = dist / (dist - z2);
+        return { sx: cx + x1 * scale * persp, sy: cy - y2 * scale * persp, z: z2 };
+      }
+
+      function draw3D(ctx, w, h) {
+        ctx.clearRect(0, 0, w, h);
+
+        const maxDim = (st.R + st.r) * 2.15;
+        const scale = (Math.min(w, h) * 0.62 / Math.max(8, maxDim)) * st.zoom;
+        const cx = w * 0.5, cy = h * 0.5;
+
+        const lLen = Math.hypot(0.4, 0.65, 0.65);
+        const lx = 0.4 / lLen, ly = 0.65 / lLen, lz = 0.65 / lLen;
+        const cyaw = Math.cos(st.yaw), syaw = Math.sin(st.yaw);
+        const cp = Math.cos(st.pitch), sp = Math.sin(st.pitch);
+        const rotN = (n) => {
+          const x1 = n.x * cyaw + n.z * syaw;
+          const z1 = -n.x * syaw + n.z * cyaw;
+          return { x: x1, y: n.y * cp - z1 * sp, z: n.y * sp + z1 * cp };
+        };
+
+        const cutRad = (st.cutDeg * Math.PI) / 180;
+        const uStart = cutRad * 0.5;
+        const uEnd = Math.PI * 2 - cutRad * 0.5;
+        const uSpan = uEnd - uStart;
+
+        const faces = [];
+
+        // 1. Torus mantle (44 x 24 quads)
+        if (st.showMantle && uSpan > 1e-3) {
+          for (let iu = 0; iu < SEGS_U; iu++) {
+            const u0 = uStart + (iu / SEGS_U) * uSpan;
+            const u1 = uStart + ((iu + 1) / SEGS_U) * uSpan;
+            for (let iv = 0; iv < SEGS_V; iv++) {
+              const v0 = (iv / SEGS_V) * Math.PI * 2;
+              const v1 = ((iv + 1) / SEGS_V) * Math.PI * 2;
+              const q0 = torusPoint(st.R, st.r, u0, v0);
+              const q1 = torusPoint(st.R, st.r, u1, v0);
+              const q2 = torusPoint(st.R, st.r, u1, v1);
+              const q3 = torusPoint(st.R, st.r, u0, v1);
+              const p0 = project(q0.x, q0.y, q0.z, cx, cy, scale);
+              const p1 = project(q1.x, q1.y, q1.z, cx, cy, scale);
+              const p2 = project(q2.x, q2.y, q2.z, cx, cy, scale);
+              const p3 = project(q3.x, q3.y, q3.z, cx, cy, scale);
+              const rn = rotN(faceNormal(q0, q1, q2));
+              const lit = 0.58 + 0.42 * Math.abs(rn.x * lx + rn.y * ly + rn.z * lz);
+              faces.push({
+                pts: [p0, p1, p2, p3],
+                z: (p0.z + p1.z + p2.z + p3.z) * 0.25,
+                fill: shadeColor('#d55e00', lit),
+                stroke: 'rgba(120,45,0,0.22)',
+                alpha: (st.showCenter || st.showRadii) && st.cutDeg <= 2 ? 0.78 : 0.92
+              });
+            }
+          }
+        }
+
+        // 2. Two circular cross-section caps at the cut ends when cutDeg > 2
+        if (st.showCap && st.cutDeg > 2) {
+          for (const uCap of [uStart, uEnd]) {
+            const pts3 = [];
+            for (let iv = 0; iv < SEGS_V; iv++) {
+              pts3.push(torusPoint(st.R, st.r, uCap, (iv / SEGS_V) * Math.PI * 2));
+            }
+            const proj = pts3.map(p => project(p.x, p.y, p.z, cx, cy, scale));
+            const rn = rotN(faceNormal(pts3[0], pts3[6], pts3[12]));
+            const lit = 0.72 + 0.28 * Math.abs(rn.x * lx + rn.y * ly + rn.z * lz);
+            faces.push({
+              pts: proj,
+              z: proj.reduce((s, p) => s + p.z, 0) / SEGS_V,
+              fill: shadeColor('#009e73', lit),
+              stroke: '#007354',
+              alpha: 0.94
+            });
+          }
+        }
+
+        faces.sort((a, b) => a.z - b.z);
+
+        for (const f of faces) {
+          ctx.save();
+          ctx.globalAlpha = f.alpha;
+          ctx.fillStyle = f.fill;
+          ctx.strokeStyle = f.stroke;
+          ctx.lineWidth = 1.0;
+          ctx.beginPath();
+          f.pts.forEach((p, idx) => idx === 0 ? ctx.moveTo(p.sx, p.sy) : ctx.lineTo(p.sx, p.sy));
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 3. Center circle overlay (2*pi*R)
+        if (st.showCenter) {
+          ctx.save();
+          ctx.strokeStyle = '#0072b2';
+          ctx.lineWidth = 2.8;
+          ctx.setLineDash([6, 4]);
+          ctx.beginPath();
+          const N = 64;
+          for (let i = 0; i <= N; i++) {
+            const ang = (i / N) * Math.PI * 2;
+            const p = project(st.R * Math.cos(ang), 0, st.R * Math.sin(ang), cx, cy, scale);
+            if (i === 0) ctx.moveTo(p.sx, p.sy);
+            else ctx.lineTo(p.sx, p.sy);
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 4. R and r radius vectors overlay
+        if (st.showRadii) {
+          const uRef = st.cutDeg > 2 ? uStart : Math.PI * 0.25;
+          const o = project(0, 0, 0, cx, cy, scale);
+          const cRing = project(st.R * Math.cos(uRef), 0, st.R * Math.sin(uRef), cx, cy, scale);
+          const pRim = torusPoint(st.R, st.r, uRef, Math.PI * 0.25);
+          const rim = project(pRim.x, pRim.y, pRim.z, cx, cy, scale);
+
+          ctx.save();
+          ctx.fillStyle = '#111111';
+          ctx.beginPath();
+          ctx.arc(o.sx, o.sy, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = '#0072b2';
+          ctx.lineWidth = 2.8;
+          ctx.beginPath();
+          ctx.moveTo(o.sx, o.sy);
+          ctx.lineTo(cRing.sx, cRing.sy);
+          ctx.stroke();
+
+          ctx.strokeStyle = '#cc79a7';
+          ctx.lineWidth = 3.0;
+          ctx.beginPath();
+          ctx.moveTo(cRing.sx, cRing.sy);
+          ctx.lineTo(rim.sx, rim.sy);
+          ctx.stroke();
+
+          ctx.fillStyle = '#0072b2';
+          ctx.beginPath();
+          ctx.arc(cRing.sx, cRing.sy, 4, 0, Math.PI * 2);
+          ctx.fill();
+
+          const tag = (text, x, y, color) => {
+            ctx.font = 'bold 14px ui-monospace, Consolas, monospace';
+            const tw = ctx.measureText(text).width;
+            ctx.fillStyle = 'rgba(255,255,255,0.92)';
+            ctx.fillRect(x - tw / 2 - 4, y - 12, tw + 8, 18);
+            ctx.fillStyle = color;
+            ctx.textAlign = 'center';
+            ctx.fillText(text, x, y + 1);
+          };
+          tag(`R=${fmt(st.R)}`, (o.sx + cRing.sx) * 0.5, (o.sy + cRing.sy) * 0.5 + 16, '#0072b2');
+          tag(`r=${fmt(st.r)}`, (cRing.sx + rim.sx) * 0.5 + 20, (cRing.sy + rim.sy) * 0.5 - 10, '#9d174d');
+          ctx.restore();
+        }
+      }
+
+      function updateReadouts() {
+        const m = torusMetrics(st.R, st.r);
+        $('oR').textContent = `${fmt(st.R, 1)} cm`;
+        $('or').textContent = `${fmt(st.r, 1)} cm`;
+        $('oCross').textContent = `${fmt(m.crossArea, 1)} cm²`;
+        $('oCenter').textContent = `${fmt(m.centerLen, 1)} cm`;
+        $('oA').textContent = `${fmt(m.A, 1)} cm²`;
+        $('oV').textContent = `${fmt(m.V, 1)} cm³`;
+      }
+
+      function draw() {
+        const { ctx, w, h } = setupCanvas(cv);
+        draw3D(ctx, w, h);
+        updateReadouts();
+      }
+
+      // --- Smooth cut animation (0° <-> 120° over 1.6s) ---
+      function startCutAnim(targetDeg) {
+        st.animCut = {
+          from: st.cutDeg,
+          to: targetDeg,
+          start: performance.now(),
+          dur: 1600
+        };
+      }
+
+      attachOrbit(cv, st, draw, { onInteract: () => { st.autoSpin = false; st.animCut = null; $('spinBtn').textContent = 'Auto-forgatás'; } });
+
+      function syncSliders() {
+        $('slCut').value = Math.round(st.cutDeg); $('vCut').textContent = `${Math.round(st.cutDeg)}°`; updateSliderFill($('slCut'));
+        $('slR').value = st.R; $('vR').textContent = `${fmt(st.R)} cm`; updateSliderFill($('slR'));
+        $('slr').value = st.r; $('vr').textContent = `${fmt(st.r)} cm`; updateSliderFill($('slr'));
+      }
+
+      bindSlider('slCut', 'vCut', (v) => `${Math.round(v)}°`, (v) => { st.animCut = null; st.cutDeg = v; draw(); });
+      bindSlider('slR', 'vR', (v) => `${fmt(v)} cm`, (v) => {
+        st.R = v;
+        if (st.r > st.R) {
+          st.r = st.R;
+          $('slr').value = st.r;
+          $('vr').textContent = `${fmt(st.r)} cm`;
+          updateSliderFill($('slr'));
+        }
+        draw();
+      });
+      bindSlider('slr', 'vr', (v) => `${fmt(Math.min(v, st.R))} cm`, (v) => {
+        st.r = Math.min(v, st.R);
+        if (v > st.R) {
+          $('slr').value = st.r;
+          updateSliderFill($('slr'));
+        }
+        draw();
+      });
+
+      $('chkMantle').addEventListener('change', (e) => { st.showMantle = e.target.checked; draw(); });
+      $('chkCap').addEventListener('change', (e) => { st.showCap = e.target.checked; draw(); });
+      $('chkCenter').addEventListener('change', (e) => { st.showCenter = e.target.checked; draw(); });
+      $('chkRadii').addEventListener('change', (e) => { st.showRadii = e.target.checked; draw(); });
+
+      const setPresetActive = (id) => {
+        ['preClassic', 'preHalf', 'preHorn', 'preTokamak'].forEach(k => $(k).classList.toggle('active', k === id));
+      };
+
+      $('preClassic').addEventListener('click', () => {
+        st.animCut = null;
+        st.R = 6; st.r = 2.2; st.cutDeg = 0; st.zoom = 1;
+        st.yaw = 0.65; st.pitch = 0.42;
+        setPresetActive('preClassic'); syncSliders(); draw();
+      });
+      $('preHalf').addEventListener('click', () => {
+        st.animCut = null;
+        st.cutDeg = 180;
+        setPresetActive('preHalf'); syncSliders(); draw();
+      });
+      $('preHorn').addEventListener('click', () => {
+        st.animCut = null;
+        st.R = 4; st.r = 4; st.cutDeg = 0; st.zoom = 1;
+        st.yaw = 0.65; st.pitch = 0.42;
+        setPresetActive('preHorn'); syncSliders(); draw();
+      });
+      $('preTokamak').addEventListener('click', () => {
+        st.animCut = null;
+        st.R = 7; st.r = 2.5; st.cutDeg = 90; st.zoom = 1;
+        st.yaw = 0.65; st.pitch = 0.42;
+        setPresetActive('preTokamak'); syncSliders(); draw();
+      });
+
+      const toggleCutAnim = () => startCutAnim(st.cutDeg > 60 ? 0 : 120);
+      $('cutAnimBtn').addEventListener('click', toggleCutAnim);
+
+      $('spinBtn').addEventListener('click', () => {
+        st.autoSpin = !st.autoSpin;
+        $('spinBtn').textContent = st.autoSpin ? 'Megállít' : 'Auto-forgatás';
+      });
+
+      const resetAll = () => {
+        st.animCut = null;
+        st.R = 6; st.r = 2.2; st.cutDeg = 0;
+        st.yaw = 0.65; st.pitch = 0.42; st.zoom = 1; st.autoSpin = false;
+        $('spinBtn').textContent = 'Auto-forgatás';
+        setPresetActive('preClassic');
+        syncSliders();
+        draw();
+      };
+      $('resetBtn').addEventListener('click', resetAll);
+      bindShortcuts({ onPlay: toggleCutAnim, onReset: resetAll });
+
+      function tick(now) {
+        let dirty = false;
+        if (st.animCut) {
+          const a = st.animCut;
+          const raw = Math.min(1, (now - a.start) / a.dur);
+          const ease = raw < 0.5 ? 4 * raw * raw * raw : 1 - Math.pow(-2 * raw + 2, 3) / 2;
+          st.cutDeg = a.from + (a.to - a.from) * ease;
+          $('slCut').value = Math.round(st.cutDeg);
+          $('vCut').textContent = `${Math.round(st.cutDeg)}°`;
+          updateSliderFill($('slCut'));
+          if (raw >= 1) st.animCut = null;
+          dirty = true;
+        } else if (st.autoSpin) {
+          st.yaw += 0.012;
+          dirty = true;
+        }
+        if (dirty) draw();
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+
+      window.addEventListener('resize', draw);
+      syncSliders();
+      draw();
+    })();
+  </script>
+</body>
+</html>

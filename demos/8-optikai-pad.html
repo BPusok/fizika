@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Optikai pad — Fizika</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Optikai pad (lencsék és tükrök)</h1>
+    <div class="toolbar">
+      <button type="button" id="preFar">t &gt; 2f (kicsinyített)</button>
+      <button type="button" id="preMid">f &lt; t &lt; 2f (nagyított)</button>
+      <button type="button" id="preNear">t &lt; f (nagyító)</button>
+      <button type="button" id="fsBtn">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv"></canvas>
+        <div class="overlay-hint">Húzd a kék tárgy nyilat az optikai tengelyen!</div>
+      </div>
+      <div class="readouts">
+        <div class="stat"><span class="label">Tárgytávolság (t)</span><strong id="oT" class="c-blue">—</strong></div>
+        <div class="stat"><span class="label">Fókusztávolság (f)</span><strong id="oF">—</strong></div>
+        <div class="stat"><span class="label">Képtávolság (k)</span><strong id="oK" class="c-orange">—</strong></div>
+        <div class="stat"><span class="label">Nagyítás (N)</span><strong id="oN">—</strong></div>
+        <div class="stat"><span class="label">Kép jellege</span><strong id="oType">—</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="row">
+        <button type="button" id="mConvex" class="active">Gyűjtőlencse</button>
+        <button type="button" id="mConcave">Szórólencse</button>
+        <button type="button" id="mMirror">Homorú tükör</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head"><span class="c-blue">Tárgytávolság (t)</span><span class="val" id="vT"></span></div>
+        <input type="range" id="sT" min="2" max="36" step="0.5" value="18">
+      </div>
+      <div class="control">
+        <div class="control-head"><span>Fókusztávolság (|f|)</span><span class="val" id="vF"></span></div>
+        <input type="range" id="sF" min="2" max="20" step="0.5" value="8">
+      </div>
+      <div class="control">
+        <div class="control-head"><span>Tárgymagasság (T)</span><span class="val" id="vH"></span></div>
+        <input type="range" id="sH" min="1" max="6" step="0.5" value="3">
+      </div>
+
+      <button type="button" id="resetBtn">Alaphelyzet</button>
+
+      <details>
+        <summary>Képletek</summary>
+        <div class="formulas">
+          <div>Leképezési törvény: <strong>1/f = 1/t + 1/k</strong></div>
+          <div>Nagyítás: <strong>N = K / T = −k / t</strong></div>
+          <div><span class="c-amber">1. sugár</span>: párhuzamos → fókusz</div>
+          <div><span class="c-green">2. sugár</span>: optikai középpont / csúcspont</div>
+          <div><span class="c-purple">3. sugár</span>: fókusz → párhuzamos</div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>R</strong> alaphelyzet · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    'use strict';
+
+    function solveOptics({ mode, t, fMag, T }) {
+      const f = mode === 'concave' ? -fMag : fMag;
+      if (Math.abs(t - f) < 1e-6) {
+        return { f, k: Infinity, N: Infinity, K: Infinity, real: false, upright: true, type: 'Végtelenben' };
+      }
+      const k = (f * t) / (t - f);
+      const N = -k / t;
+      const K = N * T;
+      const real = k > 0;
+      const upright = N > 0;
+      const size = Math.abs(Math.abs(N) - 1) < 0.03 ? 'azonos' : (Math.abs(N) > 1 ? 'nagyított' : 'kicsinyített');
+      const type = `${real ? 'Valódi' : 'Látszólagos'}, ${upright ? 'egyenes' : 'fordított'}, ${size}`;
+      return { f, k, N, K, real, upright, type };
+    }
+
+    function selfTest() {
+      const eps = 1e-9;
+      const r1 = solveOptics({ mode: 'convex', t: 15, fMag: 5, T: 3 });
+      console.assert(r1.real && !r1.upright && Math.abs(r1.k - 7.5) < eps, 'Convex t > f real image');
+      console.assert(Math.abs(1 / 15 + 1 / r1.k - 1 / r1.f) < eps, 'Thin lens eq t > f');
+
+      const r2 = solveOptics({ mode: 'convex', t: 4, fMag: 8, T: 3 });
+      console.assert(!r2.real && r2.upright && Math.abs(r2.k - (-8)) < eps, 'Convex t < f virtual image');
+      console.assert(Math.abs(1 / 4 + 1 / r2.k - 1 / r2.f) < eps, 'Thin lens eq t < f');
+
+      const r3 = solveOptics({ mode: 'concave', t: 12, fMag: 6, T: 3 });
+      console.assert(!r3.real && r3.upright && Math.abs(r3.k - (-4)) < eps, 'Diverging lens virtual image');
+      console.assert(Math.abs(1 / 12 + 1 / r3.k - 1 / (-6)) < eps, 'Diverging lens eq f < 0');
+
+      const r4 = solveOptics({ mode: 'mirror', t: 15, fMag: 5, T: 3 });
+      console.assert(r4.real && Math.abs(r4.k - 7.5) < eps, 'Concave mirror real image');
+    }
+    selfTest();
+    // --- DOM ---
+
+    const { $, fmt, setupCanvas, drawArrow, bindSlider, bindShortcuts } = Phys;
+    const cv = $('cv');
+
+    const state = { mode: 'convex', t: 18, fMag: 8, T: 3, dragging: false };
+    let view = { ox: 0, oy: 0, pxPerCm: 14 };
+
+    function setMode(m) {
+      state.mode = m;
+      $('mConvex').classList.toggle('active', m === 'convex');
+      $('mConcave').classList.toggle('active', m === 'concave');
+      $('mMirror').classList.toggle('active', m === 'mirror');
+      render();
+    }
+
+    function setParams(t, fMag, T, mode) {
+      state.t = t; $('sT').value = t; $('vT').textContent = fmt(t, 1) + ' cm';
+      state.fMag = fMag; $('sF').value = fMag; $('vF').textContent = fmt(fMag, 1) + ' cm';
+      state.T = T; $('sH').value = T; $('vH').textContent = fmt(T, 1) + ' cm';
+      if (mode) setMode(mode);
+      else render();
+    }
+
+    bindSlider('sT', 'vT', v => fmt(v, 1) + ' cm', v => { state.t = v; render(); });
+    bindSlider('sF', 'vF', v => fmt(v, 1) + ' cm', v => { state.fMag = v; render(); });
+    bindSlider('sH', 'vH', v => fmt(v, 1) + ' cm', v => { state.T = v; render(); });
+
+    $('mConvex').addEventListener('click', () => setMode('convex'));
+    $('mConcave').addEventListener('click', () => setMode('concave'));
+    $('mMirror').addEventListener('click', () => setMode('mirror'));
+
+    $('preFar').addEventListener('click', () => setParams(22, 8, 3, 'convex'));
+    $('preMid').addEventListener('click', () => setParams(12, 8, 3, 'convex'));
+    $('preNear').addEventListener('click', () => setParams(5, 9, 2.5, 'convex'));
+
+    const resetAll = () => setParams(18, 8, 3, 'convex');
+    $('resetBtn').addEventListener('click', resetAll);
+    bindShortcuts({ onReset: resetAll });
+
+    // Dragging the object arrow directly
+    function pointerPos(e) {
+      const rect = cv.getBoundingClientRect();
+      return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    }
+    cv.addEventListener('pointerdown', (e) => {
+      const p = pointerPos(e);
+      const objX = view.ox - state.t * view.pxPerCm;
+      const objTopY = view.oy - state.T * view.pxPerCm;
+      if (Math.abs(p.x - objX) < 24 && p.y >= Math.min(view.oy, objTopY) - 24 && p.y <= Math.max(view.oy, objTopY) + 16) {
+        state.dragging = true;
+        cv.setPointerCapture(e.pointerId);
+      }
+    });
+    cv.addEventListener('pointermove', (e) => {
+      if (!state.dragging) return;
+      const p = pointerPos(e);
+      const nt = Math.max(2, Math.min(36, Math.round(((view.ox - p.x) / view.pxPerCm) * 2) / 2));
+      const nH = Math.max(1, Math.min(6, Math.round(((view.oy - p.y) / view.pxPerCm) * 2) / 2));
+      setParams(nt, state.fMag, nH);
+    });
+    cv.addEventListener('pointerup', () => { state.dragging = false; });
+
+    function rayLine(ctx, x1, y1, x2, y2, color, dashed) {
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = dashed ? 2 : 2.5;
+      if (dashed) ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawMidArrow(ctx, x1, y1, x2, y2, color) {
+      const mx = (x1 + x2) * 0.5, my = (y1 + y2) * 0.5;
+      const ang = Math.atan2(y2 - y1, x2 - x1);
+      if (Math.hypot(x2 - x1, y2 - y1) < 35) return;
+      ctx.save();
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(mx + 6 * Math.cos(ang), my + 6 * Math.sin(ang));
+      ctx.lineTo(mx - 6 * Math.cos(ang - 0.55), my - 6 * Math.sin(ang - 0.55));
+      ctx.lineTo(mx - 6 * Math.cos(ang + 0.55), my - 6 * Math.sin(ang + 0.55));
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function render() {
+      const res = solveOptics(state);
+      $('oT').textContent = fmt(state.t, 1) + ' cm';
+      $('oF').textContent = (res.f > 0 ? '+' : '') + fmt(res.f, 1) + ' cm';
+      $('oK').textContent = isFinite(res.k) ? fmt(res.k, 1) + ' cm' : '∞';
+      $('oN').textContent = isFinite(res.N) ? fmt(res.N, 2) + '×' : '∞';
+      $('oType').textContent = res.type;
+
+      const { ctx, w, h } = setupCanvas(cv);
+      ctx.clearRect(0, 0, w, h);
+
+      const ox = state.mode === 'mirror' ? w * 0.64 : w * 0.5;
+      const oy = h * 0.52;
+      const pxPerCm = Math.min(w / 56, h / 24);
+      view = { ox, oy, pxPerCm };
+
+      const toX = cm => ox + cm * pxPerCm;
+      const toY = cm => oy - cm * pxPerCm;
+
+      // Optical axis & ticks
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(0, oy); ctx.lineTo(w, oy); ctx.stroke();
+
+      ctx.fillStyle = '#64748b';
+      ctx.font = '12px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      for (let cm = -40; cm <= 40; cm += 5) {
+        const x = toX(cm);
+        if (x < 10 || x > w - 10 || cm === 0) continue;
+        ctx.beginPath(); ctx.moveTo(x, oy - 4); ctx.lineTo(x, oy + 4); ctx.stroke();
+      }
+
+      // Draw optical element
+      const elH = Math.min(h * 0.4, 170);
+      ctx.save();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 3;
+      if (state.mode === 'convex') {
+        ctx.fillStyle = 'rgba(86, 180, 233, 0.22)';
+        ctx.beginPath();
+        ctx.moveTo(ox, oy - elH);
+        ctx.quadraticCurveTo(ox + 18, oy, ox, oy + elH);
+        ctx.quadraticCurveTo(ox - 18, oy, ox, oy - elH);
+        ctx.fill();
+        ctx.stroke();
+      } else if (state.mode === 'concave') {
+        ctx.fillStyle = 'rgba(86, 180, 233, 0.22)';
+        ctx.beginPath();
+        ctx.moveTo(ox - 12, oy - elH);
+        ctx.lineTo(ox + 12, oy - elH);
+        ctx.quadraticCurveTo(ox - 2, oy, ox + 12, oy + elH);
+        ctx.lineTo(ox - 12, oy + elH);
+        ctx.quadraticCurveTo(ox + 2, oy, ox - 12, oy - elH);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        // Concave mirror facing left
+        const R = 2 * state.fMag * pxPerCm;
+        const halfAng = Math.min(0.45, elH / Math.max(R, 40));
+        const cx = ox - R;
+        ctx.beginPath();
+        ctx.arc(cx, oy, R, -halfAng, halfAng);
+        ctx.stroke();
+        // Hatching on back (right side)
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = '#64748b';
+        for (let a = -halfAng; a <= halfAng; a += (halfAng * 2) / 14) {
+          const mx = cx + R * Math.cos(a), my = oy + R * Math.sin(a);
+          ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(mx + 9, my - 6); ctx.stroke();
+        }
+      }
+      ctx.restore();
+
+      // Focus markers F and 2F
+      function markPoint(cm, lbl) {
+        const x = toX(cm);
+        if (x < 8 || x > w - 8) return;
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath(); ctx.arc(x, oy, 4.5, 0, Math.PI * 2); ctx.fill();
+        ctx.font = 'bold 14px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(lbl, x, oy + 22);
+      }
+      markPoint(-state.fMag, 'F');
+      markPoint(-2 * state.fMag, '2F');
+      if (state.mode !== 'mirror') {
+        markPoint(state.fMag, "F'");
+        markPoint(2 * state.fMag, "2F'");
+      }
+
+      // Object coordinates
+      const objX = toX(-state.t);
+      const objY = toY(state.T);
+
+      // Image coordinates (in cm along axis)
+      const imgCmX = state.mode === 'mirror' ? -res.k : res.k;
+      const imgX = isFinite(res.k) ? toX(imgCmX) : NaN;
+      const imgY = isFinite(res.K) ? toY(res.K) : NaN;
+
+      // Principal rays (extend to canvas edge)
+      const extend = (x1, y1, x2, y2, targetX) => {
+        const dx = x2 - x1;
+        if (Math.abs(dx) < 1e-6) return y2;
+        return y1 + (y2 - y1) * ((targetX - x1) / dx);
+      };
+
+      const c1 = '#e69f00', c2 = '#009e73', c3 = '#cc79a7';
+
+      if (state.mode === 'convex') {
+        // Ray 1: parallel -> F'
+        rayLine(ctx, objX, objY, ox, objY, c1, false);
+        drawMidArrow(ctx, objX, objY, ox, objY, c1);
+        const yEnd1 = extend(ox, objY, toX(state.fMag), oy, w);
+        rayLine(ctx, ox, objY, w, yEnd1, c1, false);
+        drawMidArrow(ctx, ox, objY, toX(state.fMag), oy, c1);
+        if (!res.real && isFinite(imgX)) rayLine(ctx, ox, objY, imgX, imgY, c1, true);
+
+        // Ray 2: through optical center (ox, oy)
+        const yEnd2 = extend(objX, objY, ox, oy, w);
+        rayLine(ctx, objX, objY, w, yEnd2, c2, false);
+        drawMidArrow(ctx, objX, objY, ox, oy, c2);
+        if (!res.real && isFinite(imgX)) rayLine(ctx, objX, objY, imgX, imgY, c2, true);
+
+        // Ray 3: through left F -> parallel
+        const hitY3 = extend(objX, objY, toX(-state.fMag), oy, ox);
+        if (Math.abs(hitY3 - oy) < h) {
+          rayLine(ctx, objX, objY, ox, hitY3, c3, false);
+          rayLine(ctx, ox, hitY3, w, hitY3, c3, false);
+          if (!res.real && isFinite(imgX)) rayLine(ctx, ox, hitY3, imgX, hitY3, c3, true);
+        }
+      } else if (state.mode === 'concave') {
+        // Ray 1: parallel -> diverges as if from left F
+        rayLine(ctx, objX, objY, ox, objY, c1, false);
+        drawMidArrow(ctx, objX, objY, ox, objY, c1);
+        const yEnd1 = extend(toX(-state.fMag), oy, ox, objY, w);
+        rayLine(ctx, ox, objY, w, yEnd1, c1, false);
+        rayLine(ctx, ox, objY, toX(-state.fMag), oy, c1, true);
+
+        // Ray 2: through center
+        const yEnd2 = extend(objX, objY, ox, oy, w);
+        rayLine(ctx, objX, objY, w, yEnd2, c2, false);
+        drawMidArrow(ctx, objX, objY, ox, oy, c2);
+
+        // Ray 3: aimed at right F' -> emerges parallel
+        const hitY3 = extend(objX, objY, toX(state.fMag), oy, ox);
+        rayLine(ctx, objX, objY, ox, hitY3, c3, false);
+        rayLine(ctx, ox, hitY3, w, hitY3, c3, false);
+        rayLine(ctx, ox, hitY3, imgX, hitY3, c3, true);
+      } else {
+        // Concave mirror (paraxial plane at ox)
+        // Ray 1: parallel -> reflects through left F
+        rayLine(ctx, objX, objY, ox, objY, c1, false);
+        drawMidArrow(ctx, objX, objY, ox, objY, c1);
+        const yEnd1 = extend(ox, objY, toX(-state.fMag), oy, 0);
+        rayLine(ctx, ox, objY, 0, yEnd1, c1, false);
+        if (!res.real && isFinite(imgX)) rayLine(ctx, ox, objY, imgX, imgY, c1, true);
+
+        // Ray 2: hits vertex (ox, oy) -> reflects symmetrically
+        rayLine(ctx, objX, objY, ox, oy, c2, false);
+        const yEnd2 = extend(ox, oy, objX, oy + (oy - objY), 0);
+        rayLine(ctx, ox, oy, 0, yEnd2, c2, false);
+        if (!res.real && isFinite(imgX)) rayLine(ctx, ox, oy, imgX, imgY, c2, true);
+
+        // Ray 3: through F -> reflects parallel
+        const hitY3 = extend(objX, objY, toX(-state.fMag), oy, ox);
+        if (Math.abs(hitY3 - oy) < h) {
+          rayLine(ctx, objX, objY, ox, hitY3, c3, false);
+          rayLine(ctx, ox, hitY3, 0, hitY3, c3, false);
+          if (!res.real && isFinite(imgX)) rayLine(ctx, ox, hitY3, imgX, hitY3, c3, true);
+        }
+      }
+
+      // Draw Object arrow
+      drawArrow(ctx, objX, oy, objX, objY, '#0072b2', 'Tárgy', 4);
+      ctx.fillStyle = '#0072b2';
+      ctx.beginPath(); ctx.arc(objX, objY, 6, 0, Math.PI * 2); ctx.fill();
+
+      // Draw Image arrow
+      if (isFinite(imgX) && isFinite(imgY) && imgX > -w && imgX < 2 * w) {
+        ctx.save();
+        if (!res.real) ctx.setLineDash([6, 4]);
+        drawArrow(ctx, imgX, oy, imgX, imgY, '#d55e00', res.real ? 'Valódi kép' : 'Látszólagos kép', 4);
+        ctx.restore();
+      }
+
+      // Distance brackets for t and k
+      ctx.font = 'bold 14px system-ui, sans-serif';
+      ctx.fillStyle = '#0072b2';
+      ctx.textAlign = 'center';
+      ctx.fillText('t = ' + fmt(state.t, 1) + ' cm', (objX + ox) / 2, oy + 42);
+      if (isFinite(imgX) && Math.abs(imgX - ox) > 25 && imgX > 0 && imgX < w) {
+        ctx.fillStyle = '#d55e00';
+        ctx.fillText('k = ' + fmt(res.k, 1) + ' cm', (imgX + ox) / 2, oy - 14);
+      }
+    }
+
+    window.addEventListener('resize', render);
+    render();
+  </script>
+</body>
+</html>

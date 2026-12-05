@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Holdfázisok és fogyatkozások — Fizika</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Holdfázisok és fogyatkozások</h1>
+    <div class="toolbar">
+      <button type="button" id="preNormal">Normál pálya (5°)</button>
+      <button type="button" id="preSolar">Napfogyatkozás</button>
+      <button type="button" id="preLunar">Holdfogyatkozás</button>
+      <button type="button" id="fsBtn">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv" data-keep-dark></canvas>
+      </div>
+      <div class="readouts">
+        <div class="stat"><span class="label">Hold helyzete (φ)</span><strong id="oPhi">—</strong></div>
+        <div class="stat"><span class="label">Megvilágítás</span><strong id="oIllum" class="c-amber">—</strong></div>
+        <div class="stat"><span class="label">Holdfázis</span><strong id="oPhase" class="c-blue">—</strong></div>
+        <div class="stat"><span class="label">Fogyatkozás</span><strong id="oEclipse" class="c-orange">—</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" id="playBtn" class="primary">Indít</button>
+        <button type="button" id="resetBtn">Alaphelyzet</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head"><span>Hold helyzete (φ)</span><span class="val" id="vPhi"></span></div>
+        <input type="range" id="sPhi" min="0" max="360" step="1" value="45">
+      </div>
+
+      <div class="control">
+        <div class="control-head"><span>Pályahajlás (0° = fogyatkozás)</span><span class="val" id="vTilt"></span></div>
+        <input type="range" id="sTilt" min="0" max="5" step="0.5" value="5">
+      </div>
+
+      <div class="row">
+        <button type="button" id="q0">Újhold</button>
+        <button type="button" id="q90">Első negyed</button>
+        <button type="button" id="q180">Telihold</button>
+        <button type="button" id="q270">Utolsó negyed</button>
+      </div>
+
+      <details>
+        <summary>Képletek és tudnivalók</summary>
+        <div class="formulas">
+          <div>Megvilágított arány: <strong>f(φ) = (1 − cos φ) / 2</strong></div>
+          <div>Szinodikus hónap: <strong>T ≈ 29,5 nap</strong></div>
+          <div>Pályahajlás az ekliptikához: <strong>≈ 5,1°</strong></div>
+          <div>Fogyatkozás csak csomópont közelében (≈ 0° eltérésnél) történik.</div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>Szóköz</strong> indít/szünet · <strong>R</strong> alaphelyzet · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    'use strict';
+
+    function moonState(phiDeg, tiltDeg) {
+      const phi = ((phiDeg % 360) + 360) % 360;
+      const rad = (phi * Math.PI) / 180;
+      const illum = (1 - Math.cos(rad)) / 2;
+
+      let phase;
+      if (phi < 10 || phi > 350) phase = 'Újhold';
+      else if (phi < 80) phase = 'Növekvő sarló';
+      else if (phi <= 100) phase = 'Első negyed';
+      else if (phi < 170) phase = 'Növekvő hold';
+      else if (phi <= 190) phase = 'Telihold';
+      else if (phi < 260) phase = 'Fogyó hold';
+      else if (phi <= 280) phase = 'Utolsó negyed';
+      else phase = 'Fogyó sarló';
+
+      let eclipse = null;
+      if (tiltDeg <= 0.6) {
+        if (phi < 8 || phi > 352) eclipse = 'Napfogyatkozás';
+        else if (Math.abs(phi - 180) < 8) eclipse = 'Holdfogyatkozás';
+      }
+      return { phi, illum, phase, eclipse };
+    }
+
+    function selfTest() {
+      const eps = 1e-9;
+      const m0 = moonState(0, 5);
+      console.assert(Math.abs(m0.illum - 0) < eps && m0.phase === 'Újhold', '0 deg is Ujhold, illum=0');
+      const m90 = moonState(90, 5);
+      console.assert(Math.abs(m90.illum - 0.5) < eps && m90.phase === 'Első negyed', '90 deg is Elso negyed, illum=0.5');
+      const m180 = moonState(180, 5);
+      console.assert(Math.abs(m180.illum - 1) < eps && m180.phase === 'Telihold', '180 deg is Telihold, illum=1');
+      console.assert(moonState(0, 0).eclipse === 'Napfogyatkozás', '0 deg tilt 0 is solar eclipse');
+      console.assert(moonState(180, 0).eclipse === 'Holdfogyatkozás', '180 deg tilt 0 is lunar eclipse');
+    }
+    selfTest();
+    // --- DOM ---
+
+    const { $, fmt, setupCanvas, bindSlider, bindShortcuts } = Phys;
+    const cv = $('cv');
+
+    const state = { phi: 45, tilt: 5, running: false };
+
+    function setPhi(deg) {
+      state.phi = ((deg % 360) + 360) % 360;
+      $('sPhi').value = Math.round(state.phi);
+      $('vPhi').textContent = fmt(state.phi, 0) + '°';
+      updateReadouts();
+    }
+    function setTilt(deg) {
+      state.tilt = deg;
+      $('sTilt').value = deg;
+      $('vTilt').textContent = fmt(deg, 1) + '°';
+      updateReadouts();
+    }
+
+    function updateReadouts() {
+      const m = moonState(state.phi, state.tilt);
+      $('oPhi').textContent = fmt(m.phi, 0) + '°';
+      $('oIllum').textContent = fmt(m.illum * 100, 0) + ' %';
+      $('oPhase').textContent = m.phase;
+      $('oEclipse').textContent = m.eclipse || 'Nincs';
+    }
+
+    bindSlider('sPhi', 'vPhi', v => fmt(v, 0) + '°', v => { state.phi = v; updateReadouts(); });
+    bindSlider('sTilt', 'vTilt', v => fmt(v, 1) + '°', v => { state.tilt = v; updateReadouts(); });
+
+    $('q0').addEventListener('click', () => setPhi(0));
+    $('q90').addEventListener('click', () => setPhi(90));
+    $('q180').addEventListener('click', () => setPhi(180));
+    $('q270').addEventListener('click', () => setPhi(270));
+
+    $('preNormal').addEventListener('click', () => { setTilt(5); setPhi(45); });
+    $('preSolar').addEventListener('click', () => { setTilt(0); setPhi(0); });
+    $('preLunar').addEventListener('click', () => { setTilt(0); setPhi(180); });
+
+    function togglePlay() {
+      state.running = !state.running;
+      $('playBtn').textContent = state.running ? 'Szünet' : 'Indít';
+    }
+    function resetAll() {
+      state.running = false;
+      $('playBtn').textContent = 'Indít';
+      setTilt(5);
+      setPhi(45);
+    }
+
+    $('playBtn').addEventListener('click', togglePlay);
+    $('resetBtn').addEventListener('click', resetAll);
+    bindShortcuts({ onPlay: togglePlay, onReset: resetAll });
+
+    function drawPhaseDisk(ctx, cx, cy, R, phiDeg, eclipse) {
+      const phi = ((phiDeg % 360) + 360) % 360;
+      const rad = (phi * Math.PI) / 180;
+
+      // Dark night sky circle
+      ctx.save();
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(cx, cy, R + 18, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Solar eclipse corona
+      if (eclipse === 'Napfogyatkozás') {
+        const g = ctx.createRadialGradient(cx, cy, R * 0.9, cx, cy, R * 1.45);
+        g.addColorStop(0, 'rgba(253, 224, 71, 0.95)');
+        g.addColorStop(0.5, 'rgba(230, 159, 0, 0.45)');
+        g.addColorStop(1, 'rgba(230, 159, 0, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(cx, cy, R * 1.45, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Base dark moon
+      ctx.fillStyle = eclipse === 'Holdfogyatkozás' ? '#7c2d12' : '#1e293b';
+      ctx.beginPath();
+      ctx.arc(cx, cy, R, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Lit portion (clipped to moon disk)
+      if (eclipse !== 'Napfogyatkozás') {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, R, 0, Math.PI * 2);
+        ctx.clip();
+
+        const litColor = eclipse === 'Holdfogyatkozás' ? '#d55e00' : '#fef08a';
+        const waxing = phi <= 180;
+        const cosP = Math.cos(rad); // +1 at 0, 0 at 90, -1 at 180
+        const rx = Math.abs(cosP) * R;
+
+        // Half-disk on lit side (right if waxing, left if waning)
+        ctx.fillStyle = litColor;
+        ctx.beginPath();
+        if (waxing) ctx.arc(cx, cy, R, -Math.PI / 2, Math.PI / 2);
+        else ctx.arc(cx, cy, R, Math.PI / 2, (3 * Math.PI) / 2);
+        ctx.closePath();
+        ctx.fill();
+
+        // Terminator ellipse
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, R, 0, 0, Math.PI * 2);
+        if (cosP > 0) {
+          // Crescent: cover inner part with dark
+          ctx.fillStyle = eclipse === 'Holdfogyatkozás' ? '#7c2d12' : '#1e293b';
+        } else {
+          // Gibbous: fill inner part with light
+          ctx.fillStyle = litColor;
+        }
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Crisp border
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, R, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function draw() {
+      const { ctx, w, h } = setupCanvas(cv);
+      ctx.clearRect(0, 0, w, h);
+
+      const m = moonState(state.phi, state.tilt);
+      const splitX = Math.floor(w * 0.65);
+
+      // --- Left 2/3: Orbital view (top-down from North Pole) ---
+      const cx = splitX * 0.54;
+      const cy = h * 0.52;
+      const orbitR = Math.min(splitX * 0.34, h * 0.36);
+      const earthR = Math.max(18, orbitR * 0.2);
+      const moonR = Math.max(10, orbitR * 0.1);
+
+      // Sun rays from left
+      ctx.save();
+      ctx.strokeStyle = 'rgba(230, 159, 0, 0.55)';
+      ctx.lineWidth = 2;
+      for (let y = 36; y < h - 24; y += Math.max(36, h / 9)) {
+        ctx.beginPath();
+        ctx.moveTo(28, y);
+        ctx.lineTo(splitX - 24, y);
+        ctx.stroke();
+        // Small arrowhead
+        ctx.fillStyle = '#e69f00';
+        ctx.beginPath();
+        ctx.moveTo(72, y); ctx.lineTo(62, y - 4); ctx.lineTo(62, y + 4); ctx.closePath(); ctx.fill();
+      }
+      ctx.fillStyle = '#e69f00';
+      ctx.fillRect(0, 0, 22, h);
+      ctx.save();
+      ctx.translate(16, h / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.font = 'bold 14px system-ui, sans-serif';
+      ctx.fillStyle = '#0f172a';
+      ctx.textAlign = 'center';
+      ctx.fillText('NAPFÉNY IRÁNYA →', 0, 0);
+      ctx.restore();
+      ctx.restore();
+
+      // Earth's shadow cone extending to the right
+      ctx.save();
+      ctx.fillStyle = state.tilt <= 0.6 ? 'rgba(15, 23, 42, 0.24)' : 'rgba(15, 23, 42, 0.1)';
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - earthR);
+      ctx.lineTo(splitX - 10, cy - earthR * 0.45);
+      ctx.lineTo(splitX - 10, cy + earthR * 0.45);
+      ctx.lineTo(cx, cy + earthR);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // Moon orbit path
+      ctx.save();
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.arc(cx, cy, orbitR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Moon position: phi=0 is left (between Sun & Earth), CCW -> +y is down, so x = cx - R cos, y = cy + R sin
+      const rad = (m.phi * Math.PI) / 180;
+      const mx = cx - orbitR * Math.cos(rad);
+      const my = cy + orbitR * Math.sin(rad);
+
+      // Moon shadow cone during solar eclipse
+      if (m.eclipse === 'Napfogyatkozás') {
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.32)';
+        ctx.beginPath();
+        ctx.moveTo(mx, my - moonR);
+        ctx.lineTo(cx - earthR * 0.85, cy - 3);
+        ctx.lineTo(cx - earthR * 0.85, cy + 3);
+        ctx.lineTo(mx, my + moonR);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Earth (left half lit blue, right half dark)
+      ctx.save();
+      ctx.beginPath(); ctx.arc(cx, cy, earthR, 0, Math.PI * 2); ctx.clip();
+      ctx.fillStyle = '#0072b2';
+      ctx.fillRect(cx - earthR, cy - earthR, earthR, earthR * 2);
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(cx, cy - earthR, earthR, earthR * 2);
+      ctx.restore();
+      ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(cx, cy, earthR, 0, Math.PI * 2); ctx.stroke();
+
+      // Moon (left half lit yellow unless lunar eclipse, right half dark)
+      ctx.save();
+      ctx.beginPath(); ctx.arc(mx, my, moonR, 0, Math.PI * 2); ctx.clip();
+      ctx.fillStyle = m.eclipse === 'Holdfogyatkozás' ? '#d55e00' : '#fef08a';
+      ctx.fillRect(mx - moonR, my - moonR, moonR, moonR * 2);
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(mx, my - moonR, moonR, moonR * 2);
+      ctx.restore();
+      ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(mx, my, moonR, 0, Math.PI * 2); ctx.stroke();
+
+      // Labels on orbital view
+      ctx.font = 'bold 15px system-ui, sans-serif';
+      ctx.fillStyle = '#0f172a';
+      ctx.textAlign = 'center';
+      ctx.fillText('Föld', cx, cy + earthR + 20);
+      ctx.fillText('Hold', mx, my - moonR - 8);
+      ctx.font = 'bold 16px system-ui, sans-serif';
+      ctx.fillText('Felülnézet (Északi-sark felől)', cx, 28);
+
+      // Divider
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(splitX, 14); ctx.lineTo(splitX, h - 14); ctx.stroke();
+
+      // --- Right 1/3: Earth view ---
+      const rx = splitX + (w - splitX) / 2;
+      const ry = h * 0.48;
+      const diskR = Math.min((w - splitX) * 0.32, h * 0.24);
+
+      ctx.font = 'bold 16px system-ui, sans-serif';
+      ctx.fillStyle = '#0f172a';
+      ctx.textAlign = 'center';
+      ctx.fillText('Így látjuk a Földről', rx, 28);
+
+      drawPhaseDisk(ctx, rx, ry, diskR, m.phi, m.eclipse);
+
+      ctx.font = 'bold 18px system-ui, sans-serif';
+      ctx.fillStyle = '#0072b2';
+      ctx.fillText(m.phase, rx, ry + diskR + 46);
+
+      if (m.eclipse) {
+        ctx.font = 'bold 16px system-ui, sans-serif';
+        ctx.fillStyle = '#d55e00';
+        ctx.fillText('⚠ ' + m.eclipse + '!', rx, ry + diskR + 72);
+      } else if (state.tilt > 0.6 && (m.phi < 10 || m.phi > 350 || Math.abs(m.phi - 180) < 10)) {
+        ctx.font = '600 13px system-ui, sans-serif';
+        ctx.fillStyle = '#475569';
+        ctx.fillText('5°-os pályahajlás: nincs fogyatkozás', rx, ry + diskR + 70);
+      }
+    }
+
+    let last = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      if (state.running) setPhi(state.phi + 32 * dt);
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    updateReadouts();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

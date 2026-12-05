@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Möbius-szalag (3D · Topológia) – Geometria interaktív</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Möbius-szalag (3D · Topológia)</h1>
+    <div class="toolbar">
+      <button type="button" id="preMobius" class="active">Möbius (k=1)</button>
+      <button type="button" id="preCyl">Hengerpalást (k=0)</button>
+      <button type="button" id="preTwo">Kétoldalú (k=2)</button>
+      <button type="button" id="preCut">Középen elvágva</button>
+      <button type="button" id="fsBtn" title="Teljes képernyő (F)">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv" class="orbit"></canvas>
+        <div class="overlay-hint" id="hint">Húzd a forgatáshoz · két ujjal nagyítás · kattints az értékekre kézi megadáshoz</div>
+        <div class="view-pills" aria-label="Nézetek">
+          <button type="button" class="vbtn active" data-view="3d">3D</button>
+          <button type="button" class="vbtn" data-view="front">Elölnézet</button>
+          <button type="button" class="vbtn" data-view="top">Felülnézet</button>
+        </div>
+      </div>
+
+      <div class="readouts">
+        <div class="stat"><span class="label">Félcsavarás (k)</span><strong id="oK">–</strong></div>
+        <div class="stat"><span class="label">Oldalak száma</span><strong id="oSides">–</strong></div>
+        <div class="stat"><span class="label">Élek száma</span><strong id="oEdges">–</strong></div>
+        <div class="stat"><span class="label">Hangya útja</span><strong id="oAnt">–</strong></div>
+        <div class="stat"><span class="label">Középvonal (2πR)</span><strong id="oLen">–</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" id="antBtn" class="primary">Hangya indítása</button>
+        <button type="button" id="resetBtn">Alaphelyzet</button>
+      </div>
+
+      <div class="row">
+        <button type="button" id="spinBtn">Auto-forgatás</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="slK"><span class="dot" style="background:var(--c-purple)"></span>Félcsavarások (k)</label>
+          <span class="val" id="vK">1</span>
+        </div>
+        <input id="slK" type="range" min="0" max="3" step="1" value="1">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="slR"><span class="dot" style="background:var(--c-blue)"></span>Sugár (R)</label>
+          <span class="val" id="vR">5,5</span>
+        </div>
+        <input id="slR" type="range" min="3" max="8" step="0.5" value="5.5">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="slW"><span class="dot" style="background:var(--c-orange)"></span>Szalagszélesség (w)</label>
+          <span class="val" id="vW">2,2</span>
+        </div>
+        <input id="slW" type="range" min="1" max="4" step="0.2" value="2.2">
+      </div>
+
+      <div class="part-toggles">
+        <label class="toggle-row"><input id="chkRibbon" type="checkbox" checked><span><span class="dot" style="background:var(--c-orange)"></span>Szalag</span></label>
+        <label class="toggle-row"><input id="chkCenter" type="checkbox" checked><span><span class="dot" style="background:var(--c-blue)"></span>Középvonal</span></label>
+        <label class="toggle-row"><input id="chkEdges" type="checkbox" checked><span><span class="dot" style="background:var(--c-green)"></span>Élek kiemelve</span></label>
+        <label class="toggle-row"><input id="chkCut" type="checkbox"><span><span class="dot" style="background:var(--c-purple)"></span>Középen elvágva</span></label>
+      </div>
+
+      <details>
+        <summary>Képletek (Möbius-szalag)</summary>
+        <div class="formulas">
+          <div>x(u,v) = (<span class="c-blue">R</span> + v·cos(<span class="c-purple">k</span>u/2))·cos(u)</div>
+          <div>z(u,v) = (<span class="c-blue">R</span> + v·cos(<span class="c-purple">k</span>u/2))·sin(u)</div>
+          <div>y(u,v) = v·sin(<span class="c-purple">k</span>u/2)</div>
+          <div>Oldalak: <span class="c-purple">k</span> páratlan → 1 · páros → 2</div>
+          <div>Hangya útja: <span class="c-purple">k</span> páratlan → 4π · páros → 2π</div>
+          <div>Középvonal hossza: L = 2π·<span class="c-blue">R</span></div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>Szóköz</strong> hangya · <strong>R</strong> alaphelyzet · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      // --- Pure geometry & topology ---
+      function mobiusPoint(R, w, k, u, v) {
+        const half = k * u / 2;
+        const rad = R + v * Math.cos(half);
+        const x = rad * Math.cos(u);
+        const z = rad * Math.sin(u);
+        const y = v * Math.sin(half);
+        return { x, y, z };
+      }
+
+      function mobiusInfo(R, k) {
+        const odd = (k % 2 === 1);
+        return {
+          sides: odd ? 1 : 2,
+          edges: odd ? 1 : 2,
+          antPeriod: odd ? 4 * Math.PI : 2 * Math.PI,
+          centerLen: 2 * Math.PI * R
+        };
+      }
+
+      function selfTest() {
+        const pEnd = mobiusPoint(5, 2, 1, 2 * Math.PI, 1);
+        const pFlip = mobiusPoint(5, 2, 1, 0, -1);
+        console.assert(
+          Math.abs(pEnd.x - pFlip.x) < 1e-9 &&
+          Math.abs(pEnd.y - pFlip.y) < 1e-9 &&
+          Math.abs(pEnd.z - pFlip.z) < 1e-9,
+          'Odd k orientation reversal', pEnd, pFlip
+        );
+
+        const qEnd = mobiusPoint(5, 2, 2, 2 * Math.PI, 1);
+        const qSame = mobiusPoint(5, 2, 2, 0, 1);
+        console.assert(
+          Math.abs(qEnd.x - qSame.x) < 1e-9 &&
+          Math.abs(qEnd.y - qSame.y) < 1e-9 &&
+          Math.abs(qEnd.z - qSame.z) < 1e-9,
+          'Even k orientation preservation', qEnd, qSame
+        );
+
+        const info1 = mobiusInfo(5, 1);
+        console.assert(info1.sides === 1 && info1.edges === 1, 'k=1 topology', info1);
+        const info2 = mobiusInfo(5, 2);
+        console.assert(info2.sides === 2 && info2.edges === 2, 'k=2 topology', info2);
+      }
+      selfTest();
+
+      // --- DOM ---
+      const { $, fmt, setupCanvas, bindSlider, updateSliderFill, bindShortcuts, shadeColor, faceNormal, attachOrbit } = window.Phys;
+      const cv = $('cv');
+
+      const st = {
+        k: 1, R: 5.5, w: 2.2,
+        yaw: 0.65, pitch: 0.42, zoom: 1,
+        autoSpin: false,
+        showRibbon: true, showCenter: true, showEdges: true, cut: false,
+        antRunning: false, antU: 0, antLast: 0
+      };
+
+      const SEGS_U = 96;
+      const SEGS_V = 6;
+
+      function project(x, y, z, cx, cy, scale) {
+        const cyaw = Math.cos(st.yaw), syaw = Math.sin(st.yaw);
+        const x1 = x * cyaw + z * syaw;
+        const z1 = -x * syaw + z * cyaw;
+        const cp = Math.cos(st.pitch), sp = Math.sin(st.pitch);
+        const y2 = y * cp - z1 * sp;
+        const z2 = y * sp + z1 * cp;
+        const dist = 46;
+        const persp = dist / (dist - z2);
+        return { sx: cx + x1 * scale * persp, sy: cy - y2 * scale * persp, z: z2 };
+      }
+
+      function mobiusNormal(R, k, u) {
+        // Tangent along u (at v = 0) and along v: dP/du x dP/dv reverses after 2*pi for odd k
+        const du = { x: -R * Math.sin(u), y: 0, z: R * Math.cos(u) };
+        const half = k * u / 2;
+        const dv = {
+          x: Math.cos(half) * Math.cos(u),
+          y: Math.sin(half),
+          z: Math.cos(half) * Math.sin(u)
+        };
+        const nx = du.y * dv.z - du.z * dv.y;
+        const ny = du.z * dv.x - du.x * dv.z;
+        const nz = du.x * dv.y - du.y * dv.x;
+        const len = Math.hypot(nx, ny, nz) || 1;
+        return { x: nx / len, y: ny / len, z: nz / len };
+      }
+
+      function draw3D(ctx, w, h) {
+        ctx.clearRect(0, 0, w, h);
+
+        const maxDim = (st.R + st.w * 0.6) * 2.15;
+        const scale = (Math.min(w, h) * 0.62 / Math.max(8, maxDim)) * st.zoom;
+        const cx = w * 0.5, cy = h * 0.5;
+
+        const lLen = Math.hypot(0.4, 0.65, 0.65);
+        const lx = 0.4 / lLen, ly = 0.65 / lLen, lz = 0.65 / lLen;
+        const cyaw = Math.cos(st.yaw), syaw = Math.sin(st.yaw);
+        const cp = Math.cos(st.pitch), sp = Math.sin(st.pitch);
+        const rotN = (n) => {
+          const x1 = n.x * cyaw + n.z * syaw;
+          const z1 = -n.x * syaw + n.z * cyaw;
+          return { x: x1, y: n.y * cp - z1 * sp, z: n.y * sp + z1 * cp };
+        };
+
+        const items = [];
+        const halfW = st.w * 0.5;
+        const gap = Math.min(st.w * 0.14, 0.24);
+        const bands = st.cut
+          ? [
+              { vMin: -halfW, vMax: -gap, baseHex: '#0072b2', stroke: 'rgba(0,75,125,0.28)' },
+              { vMin: gap, vMax: halfW, baseHex: '#d55e00', stroke: 'rgba(120,45,0,0.28)' }
+            ]
+          : [
+              { vMin: -halfW, vMax: halfW, baseHex: '#d55e00', stroke: 'rgba(120,45,0,0.22)' }
+            ];
+
+        if (st.showRibbon) {
+          for (const band of bands) {
+            const vSegs = st.cut ? 4 : SEGS_V;
+            for (let iu = 0; iu < SEGS_U; iu++) {
+              const u0 = (iu / SEGS_U) * Math.PI * 2;
+              const u1 = ((iu + 1) / SEGS_U) * Math.PI * 2;
+              for (let iv = 0; iv < vSegs; iv++) {
+                const v0 = band.vMin + (iv / vSegs) * (band.vMax - band.vMin);
+                const v1 = band.vMin + ((iv + 1) / vSegs) * (band.vMax - band.vMin);
+                const q0 = mobiusPoint(st.R, st.w, st.k, u0, v0);
+                const q1 = mobiusPoint(st.R, st.w, st.k, u1, v0);
+                const q2 = mobiusPoint(st.R, st.w, st.k, u1, v1);
+                const q3 = mobiusPoint(st.R, st.w, st.k, u0, v1);
+                const p0 = project(q0.x, q0.y, q0.z, cx, cy, scale);
+                const p1 = project(q1.x, q1.y, q1.z, cx, cy, scale);
+                const p2 = project(q2.x, q2.y, q2.z, cx, cy, scale);
+                const p3 = project(q3.x, q3.y, q3.z, cx, cy, scale);
+                const rn = rotN(faceNormal(q0, q1, q2));
+                const lit = 0.55 + 0.45 * Math.abs(rn.x * lx + rn.y * ly + rn.z * lz);
+                items.push({
+                  kind: 'quad',
+                  pts: [p0, p1, p2, p3],
+                  z: (p0.z + p1.z + p2.z + p3.z) * 0.25,
+                  fill: shadeColor(band.baseHex, lit),
+                  stroke: band.stroke,
+                  alpha: 0.92
+                });
+              }
+            }
+          }
+        }
+
+        // Highlighted edges along v = ±w/2 (and cut edges v = ±gap when cut)
+        if (st.showEdges) {
+          const edgeVs = st.cut ? [-halfW, -gap, gap, halfW] : [-halfW, halfW];
+          for (const ev of edgeVs) {
+            const color = st.cut
+              ? (ev < 0 ? '#005587' : '#a84300')
+              : '#009e73';
+            for (let iu = 0; iu < SEGS_U; iu++) {
+              const u0 = (iu / SEGS_U) * Math.PI * 2;
+              const u1 = ((iu + 1) / SEGS_U) * Math.PI * 2;
+              const a3 = mobiusPoint(st.R, st.w, st.k, u0, ev);
+              const b3 = mobiusPoint(st.R, st.w, st.k, u1, ev);
+              const a = project(a3.x, a3.y, a3.z, cx, cy, scale);
+              const b = project(b3.x, b3.y, b3.z, cx, cy, scale);
+              items.push({
+                kind: 'line',
+                a, b,
+                z: (a.z + b.z) * 0.5 + 0.04,
+                color,
+                width: 2.6,
+                dash: []
+              });
+            }
+          }
+        }
+
+        // Center line (v = 0)
+        if (st.showCenter) {
+          for (let iu = 0; iu < SEGS_U; iu++) {
+            const u0 = (iu / SEGS_U) * Math.PI * 2;
+            const u1 = ((iu + 1) / SEGS_U) * Math.PI * 2;
+            const a3 = mobiusPoint(st.R, st.w, st.k, u0, 0);
+            const b3 = mobiusPoint(st.R, st.w, st.k, u1, 0);
+            const a = project(a3.x, a3.y, a3.z, cx, cy, scale);
+            const b = project(b3.x, b3.y, b3.z, cx, cy, scale);
+            items.push({
+              kind: 'line',
+              a, b,
+              z: (a.z + b.z) * 0.5 + 0.03,
+              color: '#0072b2',
+              width: 2.0,
+              dash: [5, 4]
+            });
+          }
+        }
+
+        // Ant trail along v = 0 (offset slightly along continuous surface normal so 1-sidedness is vivid)
+        if (st.antU > 0.01) {
+          const steps = Math.max(1, Math.ceil((st.antU / (Math.PI * 2)) * SEGS_U));
+          const du = st.antU / steps;
+          const off = 0.08;
+          for (let i = 0; i < steps; i++) {
+            const u0 = i * du;
+            const u1 = (i + 1) * du;
+            const pA = mobiusPoint(st.R, st.w, st.k, u0, 0);
+            const pB = mobiusPoint(st.R, st.w, st.k, u1, 0);
+            const nA = mobiusNormal(st.R, st.k, u0);
+            const nB = mobiusNormal(st.R, st.k, u1);
+            const a = project(pA.x + nA.x * off, pA.y + nA.y * off, pA.z + nA.z * off, cx, cy, scale);
+            const b = project(pB.x + nB.x * off, pB.y + nB.y * off, pB.z + nB.z * off, cx, cy, scale);
+            const lap2 = u0 >= Math.PI * 2;
+            items.push({
+              kind: 'line',
+              a, b,
+              z: (a.z + b.z) * 0.5 + 0.08,
+              color: lap2 ? '#d55e00' : '#0072b2',
+              width: 4.2,
+              dash: []
+            });
+          }
+
+          // Moving ant marker
+          const pAnt = mobiusPoint(st.R, st.w, st.k, st.antU, 0);
+          const nAnt = mobiusNormal(st.R, st.k, st.antU);
+          const pa = project(pAnt.x + nAnt.x * 0.11, pAnt.y + nAnt.y * 0.11, pAnt.z + nAnt.z * 0.11, cx, cy, scale);
+          const lap2 = st.antU >= Math.PI * 2;
+          items.push({
+            kind: 'dot',
+            p: pa,
+            z: pa.z + 0.14,
+            fill: lap2 ? '#d55e00' : '#0072b2'
+          });
+        }
+
+        items.sort((a, b) => a.z - b.z);
+
+        for (const it of items) {
+          ctx.save();
+          if (it.kind === 'quad') {
+            ctx.globalAlpha = it.alpha;
+            ctx.fillStyle = it.fill;
+            ctx.strokeStyle = it.stroke;
+            ctx.lineWidth = 0.9;
+            ctx.beginPath();
+            it.pts.forEach((p, idx) => idx === 0 ? ctx.moveTo(p.sx, p.sy) : ctx.lineTo(p.sx, p.sy));
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          } else if (it.kind === 'line') {
+            ctx.strokeStyle = it.color;
+            ctx.lineWidth = it.width;
+            ctx.lineCap = 'round';
+            if (it.dash.length) ctx.setLineDash(it.dash);
+            ctx.beginPath();
+            ctx.moveTo(it.a.sx, it.a.sy);
+            ctx.lineTo(it.b.sx, it.b.sy);
+            ctx.stroke();
+          } else if (it.kind === 'dot') {
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(it.p.sx, it.p.sy, 8, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = it.fill;
+            ctx.strokeStyle = '#111111';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(it.p.sx, it.p.sy, 6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // Ant progress badge in top-right when ant trail is visible
+        if (st.antU > 0.01) {
+          const info = mobiusInfo(st.R, st.k);
+          const turns = st.antU / (Math.PI * 2);
+          const totalTurns = info.antPeriod / (Math.PI * 2);
+          ctx.save();
+          ctx.font = 'bold 14px ui-monospace, Consolas, monospace';
+          ctx.fillStyle = '#111111';
+          ctx.textAlign = 'right';
+          const sideLabel = st.k % 2 === 1
+            ? (st.antU < Math.PI * 2 ? '1. kör (kék)' : '2. kör · túloldal (narancs)')
+            : '1. kör · azonos oldal';
+          ctx.fillText(`Hangya: ${fmt(turns, 2)} / ${totalTurns} kör · ${sideLabel}`, w - 16, 26);
+          ctx.restore();
+        }
+      }
+
+      function updateReadouts() {
+        const info = mobiusInfo(st.R, st.k);
+        $('oK').textContent = `${st.k}`;
+        $('oSides').textContent = `${info.sides} oldal`;
+        $('oEdges').textContent = `${info.edges} él`;
+        $('oAnt').textContent = info.sides === 1 ? '4π (2 kör)' : '2π (1 kör)';
+        $('oLen').textContent = `${fmt(info.centerLen, 1)}`;
+      }
+
+      function draw() {
+        const { ctx, w, h } = setupCanvas(cv);
+        draw3D(ctx, w, h);
+        updateReadouts();
+      }
+
+      attachOrbit(cv, st, draw, { onInteract: () => { st.autoSpin = false; $('spinBtn').textContent = 'Auto-forgatás'; } });
+
+      function syncSliders() {
+        $('slK').value = st.k; $('vK').textContent = `${st.k}`; updateSliderFill($('slK'));
+        $('slR').value = st.R; $('vR').textContent = `${fmt(st.R)}`; updateSliderFill($('slR'));
+        $('slW').value = st.w; $('vW').textContent = `${fmt(st.w)}`; updateSliderFill($('slW'));
+        $('chkCut').checked = st.cut;
+      }
+
+      function stopAnt() {
+        st.antRunning = false;
+        st.antU = 0;
+        $('antBtn').textContent = 'Hangya indítása';
+      }
+
+      bindSlider('slK', 'vK', (v) => `${v}`, (v) => { st.k = v; stopAnt(); draw(); });
+      bindSlider('slR', 'vR', (v) => `${fmt(v)}`, (v) => { st.R = v; draw(); });
+      bindSlider('slW', 'vW', (v) => `${fmt(v)}`, (v) => { st.w = v; draw(); });
+
+      $('chkRibbon').addEventListener('change', (e) => { st.showRibbon = e.target.checked; draw(); });
+      $('chkCenter').addEventListener('change', (e) => { st.showCenter = e.target.checked; draw(); });
+      $('chkEdges').addEventListener('change', (e) => { st.showEdges = e.target.checked; draw(); });
+      $('chkCut').addEventListener('change', (e) => { st.cut = e.target.checked; draw(); });
+
+      const setPresetActive = (id) => {
+        ['preMobius', 'preCyl', 'preTwo', 'preCut'].forEach(k => $(k).classList.toggle('active', k === id));
+      };
+
+      $('preMobius').addEventListener('click', () => {
+        st.k = 1; st.R = 5.5; st.w = 2.2; st.cut = false;
+        stopAnt(); setPresetActive('preMobius'); syncSliders(); draw();
+      });
+      $('preCyl').addEventListener('click', () => {
+        st.k = 0; st.R = 5.5; st.w = 2.2; st.cut = false;
+        stopAnt(); setPresetActive('preCyl'); syncSliders(); draw();
+      });
+      $('preTwo').addEventListener('click', () => {
+        st.k = 2; st.R = 5.5; st.w = 2.2; st.cut = false;
+        stopAnt(); setPresetActive('preTwo'); syncSliders(); draw();
+      });
+      $('preCut').addEventListener('click', () => {
+        st.k = 1; st.R = 5.5; st.w = 2.2; st.cut = true;
+        stopAnt(); setPresetActive('preCut'); syncSliders(); draw();
+      });
+
+      const toggleAnt = () => {
+        const info = mobiusInfo(st.R, st.k);
+        if (st.antRunning) {
+          st.antRunning = false;
+          $('antBtn').textContent = 'Hangya folytatása';
+        } else {
+          if (st.antU >= info.antPeriod - 1e-3) st.antU = 0;
+          st.antRunning = true;
+          st.antLast = performance.now();
+          $('antBtn').textContent = 'Hangya szünet';
+        }
+      };
+      $('antBtn').addEventListener('click', toggleAnt);
+
+      $('spinBtn').addEventListener('click', () => {
+        st.autoSpin = !st.autoSpin;
+        $('spinBtn').textContent = st.autoSpin ? 'Megállít' : 'Auto-forgatás';
+      });
+
+      const resetAll = () => {
+        st.k = 1; st.R = 5.5; st.w = 2.2; st.cut = false;
+        st.yaw = 0.65; st.pitch = 0.42; st.zoom = 1; st.autoSpin = false;
+        stopAnt();
+        $('spinBtn').textContent = 'Auto-forgatás';
+        setPresetActive('preMobius');
+        syncSliders();
+        draw();
+      };
+      $('resetBtn').addEventListener('click', resetAll);
+      bindShortcuts({ onPlay: toggleAnt, onReset: resetAll });
+
+      function tick(now) {
+        let dirty = false;
+        if (st.antRunning) {
+          const dt = Math.min(0.05, (now - st.antLast) / 1000);
+          st.antLast = now;
+          const info = mobiusInfo(st.R, st.k);
+          st.antU += dt * 2.4;
+          if (st.antU >= info.antPeriod) {
+            st.antU = info.antPeriod;
+            st.antRunning = false;
+            $('antBtn').textContent = 'Hangya újraindítása';
+          }
+          dirty = true;
+        }
+        if (st.autoSpin) {
+          st.yaw += 0.012;
+          dirty = true;
+        }
+        if (dirty) draw();
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+
+      window.addEventListener('resize', draw);
+      syncSliders();
+      draw();
+    })();
+  </script>
+</body>
+</html>

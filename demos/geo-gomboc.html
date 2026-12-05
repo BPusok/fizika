@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gömböc (3D · Érdekesség) – Geometria interaktív</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Gömböc (3D · Érdekesség)</h1>
+    <div class="toolbar">
+      <button type="button" id="preStable">Stabil (S · 0°)</button>
+      <button type="button" id="preUnstable">Instabil csúcs (172°)</button>
+      <button type="button" id="preTip" class="active">Felborít! (135°)</button>
+      <button type="button" id="preGlass">Átlátszó (súlypont)</button>
+      <button type="button" id="fsBtn" title="Teljes képernyő (F)">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv" class="orbit"></canvas>
+        <div class="overlay-hint" id="hint">Húzd a forgatáshoz · két ujjal nagyítás · kattints az értékekre kézi megadáshoz</div>
+        <div class="view-pills" aria-label="Nézetek">
+          <button type="button" class="vbtn active" data-view="3d">3D</button>
+          <button type="button" class="vbtn" data-view="front">Elölnézet</button>
+          <button type="button" class="vbtn" data-view="top">Felülnézet</button>
+        </div>
+      </div>
+
+      <div class="readouts">
+        <div class="stat"><span class="label">Dőlésszög (φ)</span><strong id="oPhi">–</strong></div>
+        <div class="stat"><span class="label">Stabil (S)</span><strong id="oS">1 db</strong></div>
+        <div class="stat"><span class="label">Instabil (U)</span><strong id="oU">1 db</strong></div>
+        <div class="stat"><span class="label">Eₚ (relatív)</span><strong id="oEp">–</strong></div>
+        <div class="stat"><span class="label">Állapot</span><strong id="oState">–</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" id="playBtn" class="primary">Elenged / Felborít</button>
+        <button type="button" id="resetBtn">Alaphelyzet</button>
+      </div>
+
+      <div class="row">
+        <button type="button" id="spinBtn">Auto-forgatás</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="slPhi"><span class="dot" style="background:var(--c-orange)"></span>Kezdő dőlésszög (φ)</label>
+          <span class="val" id="vPhi">135°</span>
+        </div>
+        <input id="slPhi" type="range" min="-175" max="175" step="1" value="135">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="slDamp"><span class="dot" style="background:var(--c-blue)"></span>Csillapítás</label>
+          <span class="val" id="vDamp">0,35</span>
+        </div>
+        <input id="slDamp" type="range" min="0.1" max="1.2" step="0.05" value="0.35">
+      </div>
+
+      <div class="part-toggles">
+        <label class="toggle-row"><input id="chkBody" type="checkbox" checked><span><span class="dot" style="background:var(--c-orange)"></span>Gömböc test</span></label>
+        <label class="toggle-row"><input id="chkTable" type="checkbox" checked><span><span class="dot" style="background:var(--c-blue)"></span>Asztallap</span></label>
+        <label class="toggle-row"><input id="chkPoints" type="checkbox" checked><span><span class="dot" style="background:var(--c-green)"></span>S / U pontok</span></label>
+        <label class="toggle-row"><input id="chkCom" type="checkbox" checked><span><span class="dot" style="background:var(--c-purple)"></span>Súlypont (T)</span></label>
+      </div>
+
+      <details open>
+        <summary>Mi az a Gömböc? (Magyar felfedezés)</summary>
+        <div class="formulas">
+          <div><strong>2006 · BME:</strong> Domokos Gábor és Várkonyi Péter bizonyította be a létezését (Vlagyimir Arnold 1995-ös sejtésére válaszul).</div>
+          <div><strong>Mono-monosztatikus:</strong> az első ismert konvex, <em>homogén sűrűségű</em> test, amelynek pontosan <strong>1 stabil (S = 1)</strong> és <strong>1 instabil (U = 1)</strong> egyensúlyi helyzete van.</div>
+          <div><strong>Nincs rejtett nehezék:</strong> a keljfeljancsival ellentétben az anyageloszlás teljesen egyenletes; kizárólag a geometria állítja talpra.</div>
+          <div><strong>Természet:</strong> egyes szárazföldi teknősök (pl. csillagteknős) páncélja hasonlóan segíti a visszafordulást.</div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>Szóköz</strong> elenged / felborít · <strong>R</strong> alaphelyzet · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      // shortcut: stylized parametric Gömböc surface + 1-stable/1-unstable potential energy dynamics; exact Várkonyi-Domokos boundary is a high-precision implicit surface
+
+      // --- Pure Gömböc surface & self-righting physics ---
+      const N_THETA = 28;
+      const N_LAM = 40;
+      const TABLE_Y = -3.8;
+      const K_TORQUE = 14;
+      const DT = 1 / 120;
+
+      function potentialU(phi) {
+        return 1 - Math.cos(phi);
+      }
+
+      function restoringTorque(phi) {
+        return -Math.sin(phi);
+      }
+
+      function wrapAngle(rad) {
+        let a = rad;
+        while (a > Math.PI) a -= 2 * Math.PI;
+        while (a < -Math.PI) a += 2 * Math.PI;
+        return a;
+      }
+
+      function rk4Step(phi, omega, dt, k, damp) {
+        const d1p = omega;
+        const d1w = -k * Math.sin(phi) - damp * omega;
+
+        const p2 = phi + 0.5 * dt * d1p;
+        const w2 = omega + 0.5 * dt * d1w;
+        const d2p = w2;
+        const d2w = -k * Math.sin(p2) - damp * w2;
+
+        const p3 = phi + 0.5 * dt * d2p;
+        const w3 = omega + 0.5 * dt * d2w;
+        const d3p = w3;
+        const d3w = -k * Math.sin(p3) - damp * w3;
+
+        const p4 = phi + dt * d3p;
+        const w4 = omega + dt * d3w;
+        const d4p = w4;
+        const d4w = -k * Math.sin(p4) - damp * w4;
+
+        const nextPhi = wrapAngle(phi + (dt / 6) * (d1p + 2 * d2p + 2 * d3p + d4p));
+        const nextOmega = omega + (dt / 6) * (d1w + 2 * d2w + 2 * d3w + d4w);
+        return { phi: nextPhi, omega: nextOmega };
+      }
+
+      function gombocRawPoint(theta, lam) {
+        const c = Math.cos(theta);
+        const s = Math.sin(theta);
+        const R = 3.2;
+        // Broad rounded base near theta=pi (c=-1) tapering to a pinched ridge crest near theta=0 (c=+1)
+        const rx = R * (1.02 - 0.08 * c - 0.04 * c * c);
+        const rz = R * (0.92 - 0.34 * c - 0.08 * c * c);
+        const y = R * (c * (1.04 + 0.09 * c)) - 0.18;
+        return {
+          x: rx * s * Math.cos(lam),
+          y,
+          z: rz * s * Math.sin(lam)
+        };
+      }
+
+      function selfTest() {
+        console.assert(potentialU(0) === 0, 'U(0) === 0', potentialU(0));
+        console.assert(potentialU(Math.PI) === 2, 'U(pi) === 2', potentialU(Math.PI));
+        for (const p of [0.15, 0.8, Math.PI / 2, 2.4, 3.0]) {
+          console.assert(restoringTorque(p) < 0, 'Restoring torque < 0 at', p);
+        }
+        let phi = 150 * Math.PI / 180;
+        let omega = 0;
+        for (let i = 0; i < 3000; i++) {
+          const nxt = rk4Step(phi, omega, DT, K_TORQUE, 0.35);
+          phi = nxt.phi;
+          omega = nxt.omega;
+        }
+        const finalDeg = Math.abs(phi) * 180 / Math.PI;
+        console.assert(finalDeg < 5, 'Did not settle from 150 deg', finalDeg);
+      }
+      selfTest();
+
+      // --- DOM ---
+      const { $, fmt, setupCanvas, bindSlider, updateSliderFill, bindShortcuts, shadeColor, faceNormal, attachOrbit } = window.Phys;
+      const cv = $('cv');
+
+      // Precompute 28 x 40 vertex grid on the Gömböc surface
+      const grid = [];
+      for (let i = 0; i <= N_THETA; i++) {
+        const theta = (i / N_THETA) * Math.PI;
+        const row = [];
+        for (let j = 0; j < N_LAM; j++) {
+          const lam = (j / N_LAM) * Math.PI * 2;
+          row.push(gombocRawPoint(theta, lam));
+        }
+        grid.push(row);
+      }
+      const ptU0 = gombocRawPoint(0, 0);
+      const ptS0 = gombocRawPoint(Math.PI, 0);
+
+      const st = {
+        phi: 135 * Math.PI / 180,
+        omega: 0,
+        damp: 0.35,
+        running: true,
+        transparent: false,
+        yaw: 0.45, pitch: 0.34, zoom: 1,
+        autoSpin: false,
+        showBody: true, showTable: true, showPoints: true, showCom: true
+      };
+
+      function project(x, y, z, cx, cy, scale) {
+        const cyaw = Math.cos(st.yaw), syaw = Math.sin(st.yaw);
+        const x1 = x * cyaw + z * syaw;
+        const z1 = -x * syaw + z * cyaw;
+        const cp = Math.cos(st.pitch), sp = Math.sin(st.pitch);
+        const y2 = y * cp - z1 * sp;
+        const z2 = y * sp + z1 * cp;
+        const dist = 46;
+        const persp = dist / (dist - z2);
+        return { sx: cx + x1 * scale * persp, sy: cy - y2 * scale * persp, z: z2 };
+      }
+
+      function tiltPoint(p, cp, sp) {
+        return {
+          x: p.x * cp + p.y * sp,
+          y: -p.x * sp + p.y * cp,
+          z: p.z
+        };
+      }
+
+      function drawTag(ctx, text, x, y, color) {
+        ctx.save();
+        ctx.font = 'bold 13px ui-monospace, Consolas, monospace';
+        const tw = ctx.measureText(text).width;
+        ctx.fillStyle = 'rgba(255,255,255,0.92)';
+        ctx.fillRect(x - tw / 2 - 4, y - 11, tw + 8, 17);
+        ctx.fillStyle = color;
+        ctx.textAlign = 'center';
+        ctx.fillText(text, x, y + 1);
+        ctx.restore();
+      }
+
+      function drawTabletop(ctx, cx, cy, scale) {
+        const rx = 6.2, rz = 4.8;
+        const corners = [
+          project(-rx, TABLE_Y, -rz, cx, cy, scale),
+          project(rx, TABLE_Y, -rz, cx, cy, scale),
+          project(rx, TABLE_Y, rz, cx, cy, scale),
+          project(-rx, TABLE_Y, rz, cx, cy, scale)
+        ];
+        ctx.save();
+        ctx.fillStyle = 'rgba(0, 114, 178, 0.14)';
+        ctx.strokeStyle = '#0072b2';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        corners.forEach((p, idx) => idx === 0 ? ctx.moveTo(p.sx, p.sy) : ctx.lineTo(p.sx, p.sy));
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(0, 114, 178, 0.22)';
+        ctx.lineWidth = 1;
+        for (let gx = -4; gx <= 4; gx += 2) {
+          const a = project(gx, TABLE_Y, -rz, cx, cy, scale);
+          const b = project(gx, TABLE_Y, rz, cx, cy, scale);
+          ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
+        }
+        for (let gz = -3; gz <= 3; gz += 1.5) {
+          const a = project(-rx, TABLE_Y, gz, cx, cy, scale);
+          const b = project(rx, TABLE_Y, gz, cx, cy, scale);
+          ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function draw3D(ctx, w, h) {
+        ctx.clearRect(0, 0, w, h);
+
+        const scale = (Math.min(w, h) * 0.52 / 11) * st.zoom;
+        const cx = w * 0.5, cy = h * 0.54;
+
+        const cpPhi = Math.cos(st.phi), spPhi = Math.sin(st.phi);
+        const rotGrid = [];
+        let minY = Infinity;
+        for (let i = 0; i <= N_THETA; i++) {
+          const row = [];
+          for (let j = 0; j < N_LAM; j++) {
+            const rp = tiltPoint(grid[i][j], cpPhi, spPhi);
+            if (rp.y < minY) minY = rp.y;
+            row.push(rp);
+          }
+          rotGrid.push(row);
+        }
+        const rotU = tiltPoint(ptU0, cpPhi, spPhi);
+        const rotS = tiltPoint(ptS0, cpPhi, spPhi);
+        minY = Math.min(minY, rotU.y, rotS.y);
+
+        // Sit cleanly on TABLE_Y without clipping through the tabletop
+        const yShift = TABLE_Y - minY;
+        const cameraAboveTable = 46 * Math.sin(st.pitch) > TABLE_Y;
+
+        if (st.showTable && cameraAboveTable) drawTabletop(ctx, cx, cy, scale);
+
+        const lx = 0.4, ly = 0.65, lz = 0.65;
+        const cyaw = Math.cos(st.yaw), syaw = Math.sin(st.yaw);
+        const cp = Math.cos(st.pitch), sp = Math.sin(st.pitch);
+        const rotN = (n) => {
+          const x1 = n.x * cyaw + n.z * syaw;
+          const z1 = -n.x * syaw + n.z * cyaw;
+          return { x: x1, y: n.y * cp - z1 * sp, z: n.y * sp + z1 * cp };
+        };
+
+        if (st.showBody) {
+          const faces = [];
+          const bodyAlpha = st.transparent ? 0.34 : (st.showCom ? 0.8 : 0.94);
+          for (let i = 0; i < N_THETA; i++) {
+            for (let j = 0; j < N_LAM; j++) {
+              const jn = (j + 1) % N_LAM;
+              const q0 = rotGrid[i][j];
+              const q1 = rotGrid[i + 1][j];
+              const q2 = rotGrid[i + 1][jn];
+              const q3 = rotGrid[i][jn];
+              const p0 = project(q0.x, q0.y + yShift, q0.z, cx, cy, scale);
+              const p1 = project(q1.x, q1.y + yShift, q1.z, cx, cy, scale);
+              const p2 = project(q2.x, q2.y + yShift, q2.z, cx, cy, scale);
+              const p3 = project(q3.x, q3.y + yShift, q3.z, cx, cy, scale);
+              const rn = rotN(faceNormal(q0, q1, q2));
+              const lit = 0.56 + 0.48 * Math.max(0, rn.x * lx + rn.y * ly + rn.z * lz);
+              faces.push({
+                pts: [p0, p1, p2, p3],
+                z: (p0.z + p1.z + p2.z + p3.z) * 0.25,
+                fill: shadeColor('#d55e00', lit),
+                stroke: st.transparent ? 'rgba(154,64,0,0.28)' : 'rgba(120,45,0,0.16)',
+                alpha: bodyAlpha
+              });
+            }
+          }
+          faces.sort((a, b) => a.z - b.z);
+          for (const f of faces) {
+            ctx.save();
+            ctx.globalAlpha = f.alpha;
+            ctx.fillStyle = f.fill;
+            ctx.strokeStyle = f.stroke;
+            ctx.lineWidth = 0.8;
+            ctx.beginPath();
+            f.pts.forEach((p, idx) => idx === 0 ? ctx.moveTo(p.sx, p.sy) : ctx.lineTo(p.sx, p.sy));
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
+        if (st.showTable && !cameraAboveTable) drawTabletop(ctx, cx, cy, scale);
+
+        if (st.showCom) {
+          const pT = project(0, yShift, 0, cx, cy, scale);
+          const pDrop = project(0, TABLE_Y, 0, cx, cy, scale);
+          ctx.save();
+          ctx.strokeStyle = '#cc79a7';
+          ctx.lineWidth = 2.2;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(pT.sx, pT.sy);
+          ctx.lineTo(pDrop.sx, pDrop.sy);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = '#cc79a7';
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(pT.sx, pT.sy, 5.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+          drawTag(ctx, 'T', pT.sx + 16, pT.sy - 8, '#9d174d');
+        }
+
+        if (st.showPoints) {
+          const pS = project(rotS.x, rotS.y + yShift, rotS.z, cx, cy, scale);
+          const pU = project(rotU.x, rotU.y + yShift, rotU.z, cx, cy, scale);
+          const pts = [
+            { p: pS, label: 'S', fill: '#009e73', dy: 18 },
+            { p: pU, label: 'U', fill: '#111111', dy: -14 }
+          ].sort((a, b) => a.p.z - b.p.z);
+
+          for (const item of pts) {
+            ctx.save();
+            ctx.fillStyle = item.fill;
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(item.p.sx, item.p.sy, 5.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+            drawTag(ctx, item.label, item.p.sx, item.p.sy + item.dy, item.fill);
+          }
+        }
+      }
+
+      function updateReadouts() {
+        const deg = st.phi * 180 / Math.PI;
+        const absDeg = Math.abs(deg);
+        $('oPhi').textContent = `${fmt(deg, 1)}°`;
+        $('oEp').textContent = fmt(potentialU(st.phi), 2);
+        let stateLabel = 'Visszabillen…';
+        if (absDeg < 3 && Math.abs(st.omega) < 0.05) stateLabel = 'Stabil (S)';
+        else if (absDeg > 155) stateLabel = 'Instabil közelében';
+        $('oState').textContent = stateLabel;
+      }
+
+      function draw() {
+        const { ctx, w, h } = setupCanvas(cv);
+        draw3D(ctx, w, h);
+        updateReadouts();
+      }
+
+      function syncSliders() {
+        const deg = Math.max(-175, Math.min(175, Math.round(st.phi * 180 / Math.PI)));
+        $('slPhi').value = deg;
+        $('vPhi').textContent = `${deg}°`;
+        updateSliderFill($('slPhi'));
+        $('slDamp').value = st.damp;
+        $('vDamp').textContent = fmt(st.damp, 2);
+        updateSliderFill($('slDamp'));
+      }
+
+      attachOrbit(cv, st, draw, { onInteract: () => { st.autoSpin = false; $('spinBtn').textContent = 'Auto-forgatás'; } });
+
+      bindSlider('slPhi', 'vPhi', (v) => `${Math.round(v)}°`, (v) => {
+        st.running = false;
+        st.omega = 0;
+        st.phi = v * Math.PI / 180;
+        draw();
+      });
+      bindSlider('slDamp', 'vDamp', (v) => fmt(v, 2), (v) => { st.damp = v; });
+
+      $('chkBody').addEventListener('change', (e) => { st.showBody = e.target.checked; draw(); });
+      $('chkTable').addEventListener('change', (e) => { st.showTable = e.target.checked; draw(); });
+      $('chkPoints').addEventListener('change', (e) => { st.showPoints = e.target.checked; draw(); });
+      $('chkCom').addEventListener('change', (e) => { st.showCom = e.target.checked; draw(); });
+
+      const setPresetActive = (id) => {
+        ['preStable', 'preUnstable', 'preTip', 'preGlass'].forEach(k => $(k).classList.toggle('active', k === id));
+      };
+
+      $('preStable').addEventListener('click', () => {
+        st.phi = 0; st.omega = 0; st.running = false; st.transparent = false;
+        setPresetActive('preStable'); syncSliders(); draw();
+      });
+      $('preUnstable').addEventListener('click', () => {
+        st.phi = 172 * Math.PI / 180; st.omega = 0; st.running = false; st.transparent = false;
+        setPresetActive('preUnstable'); syncSliders(); draw();
+      });
+      $('preTip').addEventListener('click', () => {
+        st.phi = 135 * Math.PI / 180; st.omega = 0; st.running = true; st.transparent = false;
+        setPresetActive('preTip'); syncSliders(); draw();
+      });
+      $('preGlass').addEventListener('click', () => {
+        st.transparent = !st.transparent;
+        if (st.transparent) {
+          st.showBody = true; st.showCom = true; st.showPoints = true;
+          $('chkBody').checked = true; $('chkCom').checked = true; $('chkPoints').checked = true;
+        }
+        setPresetActive(st.transparent ? 'preGlass' : 'preTip');
+        draw();
+      });
+
+      const togglePlayOrTip = () => {
+        const absDeg = Math.abs(st.phi) * 180 / Math.PI;
+        if (absDeg < 3 && Math.abs(st.omega) < 0.05) {
+          st.phi = 145 * Math.PI / 180;
+          st.omega = 0;
+          st.running = true;
+          syncSliders();
+        } else {
+          st.running = !st.running;
+        }
+        draw();
+      };
+      $('playBtn').addEventListener('click', togglePlayOrTip);
+
+      $('spinBtn').addEventListener('click', () => {
+        st.autoSpin = !st.autoSpin;
+        $('spinBtn').textContent = st.autoSpin ? 'Megállít' : 'Auto-forgatás';
+      });
+
+      const resetAll = () => {
+        st.phi = 135 * Math.PI / 180; st.omega = 0; st.damp = 0.35;
+        st.running = true; st.transparent = false;
+        st.yaw = 0.45; st.pitch = 0.34; st.zoom = 1; st.autoSpin = false;
+        $('spinBtn').textContent = 'Auto-forgatás';
+        setPresetActive('preTip'); syncSliders(); draw();
+      };
+      $('resetBtn').addEventListener('click', resetAll);
+      bindShortcuts({ onPlay: togglePlayOrTip, onReset: resetAll });
+
+      let lastTime = performance.now();
+      let acc = 0;
+      function tick(now) {
+        const dtFrame = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+        let dirty = false;
+
+        if (st.running) {
+          acc += dtFrame;
+          while (acc >= DT) {
+            const nxt = rk4Step(st.phi, st.omega, DT, K_TORQUE, st.damp);
+            st.phi = nxt.phi;
+            st.omega = nxt.omega;
+            acc -= DT;
+          }
+          if (Math.abs(st.phi) < 0.002 && Math.abs(st.omega) < 0.005) {
+            st.phi = 0;
+            st.omega = 0;
+            st.running = false;
+          }
+          const deg = Math.max(-175, Math.min(175, Math.round(st.phi * 180 / Math.PI)));
+          $('slPhi').value = deg;
+          $('vPhi').textContent = `${deg}°`;
+          updateSliderFill($('slPhi'));
+          dirty = true;
+        }
+
+        if (st.autoSpin) {
+          st.yaw += 0.012;
+          dirty = true;
+        }
+
+        if (dirty) draw();
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+
+      window.addEventListener('resize', draw);
+      syncSliders();
+      draw();
+    })();
+  </script>
+</body>
+</html>

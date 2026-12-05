@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rezgések és rezonancia</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Rezgések és rezonancia</h1>
+    <div class="toolbar">
+      <button type="button" id="presetRes" class="active">Rezonancia (f = f₀)</button>
+      <button type="button" id="presetDamp">Erős csillapítás</button>
+      <button type="button" id="presetFree">Szabad rezgés</button>
+      <button type="button" id="fsBtn">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="canvas"></canvas>
+      </div>
+      <div class="readouts">
+        <div class="stat"><span class="label">Kitérés x(t)</span><strong id="outX" class="c-blue">–</strong></div>
+        <div class="stat"><span class="label">Sajátfrekvencia (f₀)</span><strong id="outF0" class="c-green">–</strong></div>
+        <div class="stat"><span class="label">Gerjesztés (f)</span><strong id="outF" class="c-orange">–</strong></div>
+        <div class="stat"><span class="label">Állandósult amplitúdó A(f)</span><strong id="outA" class="c-purple">–</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" id="playBtn" class="primary">Szünet</button>
+        <button type="button" id="resetBtn">Újra</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <span class="c-green">Sajátfrekvencia (f₀)</span>
+          <span class="val" id="valF0">1,50 Hz</span>
+        </div>
+        <input type="range" id="slF0" min="0.5" max="3.0" step="0.05" value="1.5">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <span class="c-orange">Gerjesztő frekvencia (f)</span>
+          <span class="val" id="valF">1,50 Hz</span>
+        </div>
+        <input type="range" id="slF" min="0.2" max="4.0" step="0.05" value="1.5">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <span class="c-purple">Csillapítás (b)</span>
+          <span class="val" id="valB">0,08</span>
+        </div>
+        <input type="range" id="slB" min="0.02" max="1.0" step="0.02" value="0.08">
+      </div>
+
+      <label class="toggle-row">
+        <input type="checkbox" id="chkDrive" checked>
+        <span>Külső gerjesztés bekapcsolva</span>
+      </label>
+
+      <details>
+        <summary>Képletek</summary>
+        <div class="formulas">
+          <div>ẍ + 2·<span class="c-purple">b</span>·ω₀·ẋ + ω₀²·x = A₀·ω₀²·cos(ω·t)</div>
+          <div>ω₀ = 2π·<span class="c-green">f₀</span>, &nbsp; ω = 2π·<span class="c-orange">f</span></div>
+          <div>A(f) = A₀ / √[(1 − (f/f₀)²)² + (2·b·f/f₀)²]</div>
+          <div>Rezonancia: <span class="c-orange">f</span> ≈ <span class="c-green">f₀</span> (kis b esetén)</div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>Szóköz</strong> indít/szünet · <strong>R</strong> újra · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    'use strict';
+
+    const A_STATIC = 1.0; // cm static driving amplitude
+
+    function resonanceAmplitude(f, f0, b) {
+      const r = f / f0;
+      const denom = Math.hypot(1 - r * r, 2 * b * r);
+      return A_STATIC / Math.max(1e-6, denom);
+    }
+
+    function stepOscillator(x, v, t, dt, f0, f, b, driven) {
+      const w0 = 2 * Math.PI * f0;
+      const w = 2 * Math.PI * f;
+      const accel = (xx, vv, tt) => {
+        const drive = driven ? A_STATIC * w0 * w0 * Math.cos(w * tt) : 0;
+        return drive - 2 * b * w0 * vv - w0 * w0 * xx;
+      };
+      // RK4 step
+      const k1x = v, k1v = accel(x, v, t);
+      const k2x = v + 0.5 * dt * k1v, k2v = accel(x + 0.5 * dt * k1x, k2x, t + 0.5 * dt);
+      const k3x = v + 0.5 * dt * k2v, k3v = accel(x + 0.5 * dt * k2x, k3x, t + 0.5 * dt);
+      const k4x = v + dt * k3v, k4v = accel(x + dt * k3x, k4x, t + dt);
+      return {
+        x: x + (dt / 6) * (k1x + 2 * k2x + 2 * k3x + k4x),
+        v: v + (dt / 6) * (k1v + 2 * k2v + 2 * k3v + k4v)
+      };
+    }
+
+    function selfTest() {
+      const f0 = 1.5;
+      const aAtF0 = resonanceAmplitude(f0, f0, 0.05);
+      const aLow = resonanceAmplitude(f0 * 0.7, f0, 0.05);
+      const aHigh = resonanceAmplitude(f0 * 1.3, f0, 0.05);
+      console.assert(aAtF0 > aLow && aAtF0 > aHigh, 'Resonance must peak near f = f0');
+      // Peak frequency for low damping is within 1% of f0
+      let bestF = 0, bestA = -1;
+      for (let f = 0.2; f <= 3.0; f += 0.005) {
+        const a = resonanceAmplitude(f, f0, 0.04);
+        if (a > bestA) { bestA = a; bestF = f; }
+      }
+      console.assert(Math.abs(bestF - f0) / f0 < 0.01, 'Low-damping peak must be at f0', { bestF, f0 });
+      // Higher damping lowers peak amplitude
+      const aMed = resonanceAmplitude(f0, f0, 0.2);
+      const aHighDamp = resonanceAmplitude(f0, f0, 0.6);
+      console.assert(aAtF0 > aMed && aMed > aHighDamp, 'Higher damping must decrease resonance amplitude');
+    }
+    selfTest();
+
+    // --- DOM ---
+    const canvas = Phys.$('canvas');
+    const playBtn = Phys.$('playBtn');
+    const resetBtn = Phys.$('resetBtn');
+    const chkDrive = Phys.$('chkDrive');
+    const presetBtns = {
+      res: Phys.$('presetRes'),
+      damp: Phys.$('presetDamp'),
+      free: Phys.$('presetFree')
+    };
+
+    const state = {
+      f0: 1.5,
+      f: 1.5,
+      b: 0.08,
+      driven: true,
+      running: true,
+      t: 0,
+      x: 0,
+      v: 0,
+      history: []
+    };
+
+    function clearActivePresets() {
+      Object.values(presetBtns).forEach((b) => b.classList.remove('active'));
+    }
+
+    function resetSim(initialX = 0) {
+      state.t = 0;
+      state.x = initialX;
+      state.v = 0;
+      state.history = [{ t: 0, x: initialX }];
+      updateReadouts();
+    }
+
+    function applyPreset(name) {
+      clearActivePresets();
+      presetBtns[name].classList.add('active');
+      if (name === 'res') {
+        state.f0 = 1.5; state.f = 1.5; state.b = 0.08; state.driven = true;
+        resetSim(0);
+      } else if (name === 'damp') {
+        state.f0 = 1.5; state.f = 1.5; state.b = 0.50; state.driven = true;
+        resetSim(0);
+      } else if (name === 'free') {
+        state.f0 = 1.5; state.f = 1.5; state.b = 0.06; state.driven = false;
+        resetSim(5.5);
+      }
+      Phys.$('slF0').value = state.f0;
+      Phys.$('valF0').textContent = `${Phys.fmt(state.f0, 2)} Hz`;
+      Phys.$('slF').value = state.f;
+      Phys.$('valF').textContent = `${Phys.fmt(state.f, 2)} Hz`;
+      Phys.$('slB').value = state.b;
+      Phys.$('valB').textContent = Phys.fmt(state.b, 2);
+      chkDrive.checked = state.driven;
+      updateReadouts();
+    }
+
+    function updateReadouts() {
+      Phys.$('outX').textContent = `${Phys.fmt(state.x, 2)} cm`;
+      Phys.$('outF0').textContent = `${Phys.fmt(state.f0, 2)} Hz`;
+      Phys.$('outF').textContent = state.driven ? `${Phys.fmt(state.f, 2)} Hz` : 'Ki (szabad)';
+      const amp = state.driven ? resonanceAmplitude(state.f, state.f0, state.b) : 0;
+      Phys.$('outA').textContent = state.driven ? `${Phys.fmt(amp, 2)} cm` : '–';
+    }
+
+    Phys.bindSlider('slF0', 'valF0', (v) => `${Phys.fmt(v, 2)} Hz`, (v) => {
+      state.f0 = v; clearActivePresets(); updateReadouts();
+    });
+    Phys.bindSlider('slF', 'valF', (v) => `${Phys.fmt(v, 2)} Hz`, (v) => {
+      state.f = v; clearActivePresets(); updateReadouts();
+    });
+    Phys.bindSlider('slB', 'valB', (v) => Phys.fmt(v, 2), (v) => {
+      state.b = v; clearActivePresets(); updateReadouts();
+    });
+
+    chkDrive.addEventListener('change', () => {
+      state.driven = chkDrive.checked;
+      clearActivePresets();
+      if (!state.driven && Math.abs(state.x) < 0.5 && Math.abs(state.v) < 0.5) state.x = 5.5;
+      updateReadouts();
+    });
+
+    presetBtns.res.addEventListener('click', () => applyPreset('res'));
+    presetBtns.damp.addEventListener('click', () => applyPreset('damp'));
+    presetBtns.free.addEventListener('click', () => applyPreset('free'));
+
+    function togglePlay() {
+      state.running = !state.running;
+      playBtn.textContent = state.running ? 'Szünet' : 'Indít';
+    }
+
+    function handleReset() {
+      resetSim(state.driven ? 0 : 5.5);
+    }
+
+    playBtn.addEventListener('click', togglePlay);
+    resetBtn.addEventListener('click', handleReset);
+    Phys.bindShortcuts({ onPlay: togglePlay, onReset: handleReset });
+
+    function drawSpring(ctx, x, yTop, yBot, coils, amp) {
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x, yTop);
+      const len = Math.max(20, yBot - yTop);
+      const lead = 14;
+      const body = Math.max(8, len - 2 * lead);
+      ctx.lineTo(x, yTop + lead);
+      for (let i = 1; i <= coils * 2; i++) {
+        const yy = yTop + lead + (i / (coils * 2)) * body;
+        const xx = x + (i % 2 === 1 ? amp : -amp);
+        ctx.lineTo(xx, yy);
+      }
+      ctx.lineTo(x, yBot - lead);
+      ctx.lineTo(x, yBot);
+      ctx.stroke();
+    }
+
+    function draw() {
+      const { ctx, w, h } = Phys.setupCanvas(canvas);
+      ctx.clearRect(0, 0, w, h);
+
+      const splitX = Math.floor(w * 0.32);
+
+      // Divider
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(splitX, 16);
+      ctx.lineTo(splitX, h - 16);
+      ctx.stroke();
+
+      // --- LEFT: Spring-mass oscillator ---
+      const cx = Math.floor(splitX / 2);
+      const eqY = Math.floor(h * 0.56);
+      const maxVisualPx = Math.min(h * 0.32, 130);
+      const visualScale = maxVisualPx / 10; // 10 cm -> maxVisualPx
+      const clampX = Math.max(-11, Math.min(11, state.x));
+      const massY = eqY + clampX * visualScale;
+      const driveOffset = state.driven ? Math.cos(2 * Math.PI * state.f * state.t) * 14 : 0;
+      const anchorY = 64 + driveOffset;
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 16px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Rugós oszcillátor', cx, 30);
+
+      // Equilibrium line
+      ctx.setLineDash([6, 5]);
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(24, eqY);
+      ctx.lineTo(splitX - 24, eqY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#64748b';
+      ctx.font = '13px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('x = 0', 24, eqY - 6);
+
+      // Driver bar
+      ctx.fillStyle = state.driven ? '#d55e00' : '#475569';
+      ctx.fillRect(cx - 46, anchorY - 10, 92, 12);
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 13px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(state.driven ? 'Gerjesztő' : 'Rögzített', cx, anchorY - 16);
+
+      // Spring
+      drawSpring(ctx, cx, anchorY + 2, massY - 24, 9, 18);
+
+      // Mass block
+      ctx.fillStyle = '#0072b2';
+      ctx.fillRect(cx - 32, massY - 24, 64, 48);
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(cx - 32, massY - 24, 64, 48);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 16px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('m', cx, massY + 6);
+
+      // --- RIGHT TOP: x(t) trace ---
+      const gx = splitX + 62;
+      const gw = Math.max(180, w - gx - 24);
+      const topY = 48;
+      const topH = Math.max(100, Math.floor((h - 130) * 0.48));
+      const midY = topY + topH / 2;
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 15px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('Kitérés az idő függvényében — x(t)', gx, topY - 12);
+
+      // Box + zero line
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(gx, topY, gw, topH);
+      ctx.beginPath();
+      ctx.moveTo(gx, midY);
+      ctx.lineTo(gx + gw, midY);
+      ctx.stroke();
+
+      // Dynamic y scale for x(t)
+      let xMax = 6;
+      for (const pt of state.history) {
+        if (Math.abs(pt.x) > xMax) xMax = Math.abs(pt.x);
+      }
+      xMax = Math.ceil(xMax * 1.15);
+
+      ctx.fillStyle = '#475569';
+      ctx.font = '13px system-ui, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText(`+${xMax}`, gx - 8, topY + 12);
+      ctx.fillText('0', gx - 8, midY + 4);
+      ctx.fillText(`−${xMax}`, gx - 8, topY + topH - 2);
+
+      const windowSec = 8;
+      const tEnd = Math.max(windowSec, state.t);
+      const tStart = tEnd - windowSec;
+
+      if (state.history.length > 1) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(gx, topY, gw, topH);
+        ctx.clip();
+        ctx.strokeStyle = '#0072b2';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        let started = false;
+        for (const pt of state.history) {
+          if (pt.t < tStart - 0.1) continue;
+          const px = gx + ((pt.t - tStart) / windowSec) * gw;
+          const py = midY - (pt.x / xMax) * (topH * 0.45);
+          if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // --- RIGHT BOTTOM: Resonance curve A(f) ---
+      const botY = topY + topH + 54;
+      const botH = Math.max(100, h - botY - 46);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 15px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('Rezonanciagörbe — A(f)', gx, botY - 12);
+
+      const fMax = 4.0;
+      const peakA = resonanceAmplitude(state.f0, state.f0, state.b);
+      const aMax = Math.max(4, Math.ceil(peakA * 1.15));
+
+      const mapFx = (f) => gx + (f / fMax) * gw;
+      const mapAy = (a) => botY + botH - Math.min(1, a / aMax) * botH;
+
+      // Grid & axes
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 1;
+      for (let ff = 0.5; ff <= fMax; ff += 0.5) {
+        const x = mapFx(ff);
+        ctx.beginPath(); ctx.moveTo(x, botY); ctx.lineTo(x, botY + botH); ctx.stroke();
+      }
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(gx, botY);
+      ctx.lineTo(gx, botY + botH);
+      ctx.lineTo(gx + gw, botY + botH);
+      ctx.stroke();
+
+      // Axis labels
+      ctx.fillStyle = '#475569';
+      ctx.font = '13px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      for (let ff = 0; ff <= fMax; ff += 1) {
+        ctx.fillText(`${ff} Hz`, mapFx(ff), botY + botH + 18);
+      }
+      ctx.textAlign = 'right';
+      ctx.fillText(String(aMax), gx - 8, botY + 12);
+      ctx.fillText('0', gx - 8, botY + botH + 4);
+
+      // f0 vertical marker
+      const f0x = mapFx(state.f0);
+      ctx.setLineDash([6, 4]);
+      ctx.strokeStyle = '#009e73';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(f0x, botY);
+      ctx.lineTo(f0x, botY + botH);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#009e73';
+      ctx.font = 'bold 14px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(`f₀ = ${Phys.fmt(state.f0, 2)} Hz`, f0x + 6, botY + 18);
+
+      // Curve A(f)
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(gx, botY, gw, botH);
+      ctx.clip();
+      ctx.strokeStyle = '#009e73';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      for (let i = 0; i <= 160; i++) {
+        const ff = (i / 160) * fMax;
+        const aa = resonanceAmplitude(ff, state.f0, state.b);
+        const px = mapFx(ff), py = mapAy(aa);
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.restore();
+
+      // Current driving frequency dot
+      if (state.driven) {
+        const curA = resonanceAmplitude(state.f, state.f0, state.b);
+        const fx = mapFx(state.f);
+        const fy = mapAy(curA);
+        ctx.fillStyle = '#d55e00';
+        ctx.beginPath();
+        ctx.arc(fx, fy, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = '#d55e00';
+        ctx.font = 'bold 14px system-ui, sans-serif';
+        ctx.textAlign = fx > gx + gw * 0.72 ? 'right' : 'left';
+        ctx.fillText(`f = ${Phys.fmt(state.f, 2)} Hz`, fx + (fx > gx + gw * 0.72 ? -10 : 10), Math.max(botY + 34, fy - 8));
+      }
+    }
+
+    let lastTime = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.04, (now - lastTime) / 1000);
+      lastTime = now;
+      if (state.running) {
+        const sub = 8;
+        const hdt = dt / sub;
+        for (let i = 0; i < sub; i++) {
+          const next = stepOscillator(state.x, state.v, state.t, hdt, state.f0, state.f, state.b, state.driven);
+          state.x = next.x;
+          state.v = next.v;
+          state.t += hdt;
+        }
+        state.history.push({ t: state.t, x: state.x });
+        const cutoff = state.t - 9;
+        while (state.history.length > 2 && state.history[0].t < cutoff) state.history.shift();
+        updateReadouts();
+      }
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    applyPreset('res');
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

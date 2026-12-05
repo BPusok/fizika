@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bolygópálya (Kepler-törvények) — Fizika szimulációk</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Bolygópálya (Kepler-törvények)</h1>
+    <div class="toolbar">
+      <button type="button" data-preset="circle">Körpálya</button>
+      <button type="button" data-preset="ellipse">Ellipszis (Föld-szerű)</button>
+      <button type="button" data-preset="comet">Üstökös (nagy excentricitás)</button>
+      <button type="button" id="fsBtn">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv"></canvas>
+      </div>
+      <div class="readouts">
+        <div class="stat"><span class="label">Távolság (r)</span><strong class="c-blue" id="rR">10,0</strong></div>
+        <div class="stat"><span class="label">Sebesség (v)</span><strong class="c-orange" id="rV">10,0</strong></div>
+        <div class="stat"><span class="label">Fajlagos energia (E)</span><strong class="c-green" id="rE">-50,0</strong></div>
+        <div class="stat"><span class="label">Excentricitás (ε)</span><strong class="c-purple" id="rEps">0,00</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" id="playBtn" class="primary">Szünet</button>
+        <button type="button" id="resetBtn">Újra</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head"><span class="c-blue">Kezdeti távolság (r₀)</span><span class="val" id="vR0"></span></div>
+        <input type="range" id="sR0" min="4" max="16" step="0.5" value="10">
+      </div>
+      <div class="control">
+        <div class="control-head"><span class="c-orange">Kezdeti érintőseb. (v₀)</span><span class="val" id="vV0"></span></div>
+        <input type="range" id="sV0" min="4" max="18" step="0.2" value="11.4">
+      </div>
+      <div class="control">
+        <div class="control-head"><span class="c-green">Időszorzó</span><span class="val" id="vSpd"></span></div>
+        <input type="range" id="sSpd" min="0.2" max="3" step="0.2" value="1">
+      </div>
+
+      <label class="toggle-row">
+        <input type="checkbox" id="chkKepler" checked>
+        <span>Kepler II. (egyenlő területek)</span>
+      </label>
+
+      <details>
+        <summary>Képletek</summary>
+        <div class="formulas">
+          <div>a = −GM·r / |r|³ &nbsp;(GM = 1000)</div>
+          <div>E = ½·v² − GM / r = állandó</div>
+          <div>L = x·vᵧ − y·vₓ = állandó (Kepler II.)</div>
+          <div>ε = √(1 + 2·E·L² / (GM)²)</div>
+        </div>
+      </details>
+
+      <div class="shortcuts">Billentyűk: <strong>Szóköz</strong> Start/Szünet · <strong>R</strong> Újra · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő</div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    'use strict';
+
+    const GM = 1000;
+
+    function accel(x, y) {
+      const r2 = x * x + y * y;
+      const r = Math.sqrt(r2);
+      const inv = -GM / (r2 * r);
+      return { ax: x * inv, ay: y * inv };
+    }
+
+    function verletStep(s, dt) {
+      const a0 = accel(s.x, s.y);
+      const nx = s.x + s.vx * dt + 0.5 * a0.ax * dt * dt;
+      const ny = s.y + s.vy * dt + 0.5 * a0.ay * dt * dt;
+      const a1 = accel(nx, ny);
+      return {
+        x: nx,
+        y: ny,
+        vx: s.vx + 0.5 * (a0.ax + a1.ax) * dt,
+        vy: s.vy + 0.5 * (a0.ay + a1.ay) * dt
+      };
+    }
+
+    function orbitMetrics(s) {
+      const r = Math.hypot(s.x, s.y);
+      const v = Math.hypot(s.vx, s.vy);
+      const E = 0.5 * v * v - GM / r;
+      const L = s.x * s.vy - s.y * s.vx;
+      const eps = Math.sqrt(Math.max(0, 1 + (2 * E * L * L) / (GM * GM)));
+      return { r, v, E, L, eps };
+    }
+
+    function selfTest() {
+      const r0 = 10;
+      const v0 = Math.sqrt(GM / r0);
+      let s = { x: r0, y: 0, vx: 0, vy: v0 };
+      const e0 = orbitMetrics(s).E;
+      for (let i = 0; i < 1000; i++) {
+        s = verletStep(s, 0.01);
+        const m = orbitMetrics(s);
+        console.assert(Math.abs(m.r - r0) / r0 < 0.01, 'Circular orbit radius stays within 1%');
+      }
+      const mEnd = orbitMetrics(s);
+      console.assert(Math.abs(mEnd.E - e0) / Math.abs(e0) < 0.01, 'Orbital energy conserved');
+    }
+    selfTest();
+
+    // --- DOM ---
+    const { $, fmt, setupCanvas, drawArrow, bindSlider, bindShortcuts } = Phys;
+    const cv = $('cv');
+    const cfg = { r0: 10, v0: 11.4, spd: 1, kepler: true };
+    const WEDGE_DT = 0.65;
+
+    let state = { x: 10, y: 0, vx: 0, vy: 11.4 };
+    let trail = [];
+    let wedges = [];
+    let curWedge = [];
+    let wedgeTimer = 0;
+    let wedgeParity = 0;
+    let running = true;
+    let lastTs = 0;
+
+    function reset() {
+      state = { x: cfg.r0, y: 0, vx: 0, vy: cfg.v0 };
+      trail = [{ x: state.x, y: state.y }];
+      wedges = [];
+      curWedge = [{ x: state.x, y: state.y }];
+      wedgeTimer = 0;
+      wedgeParity = 0;
+      updateReadouts();
+      draw();
+    }
+
+    function togglePlay() {
+      running = !running;
+      $('playBtn').textContent = running ? 'Szünet' : 'Start';
+      if (running) lastTs = performance.now();
+    }
+
+    function updateReadouts() {
+      const m = orbitMetrics(state);
+      $('rR').textContent = fmt(m.r, 2);
+      $('rV').textContent = fmt(m.v, 2);
+      $('rE').textContent = fmt(m.E, 1);
+      $('rEps').textContent = fmt(m.eps, 2);
+    }
+
+    function advance(simDt) {
+      const fixed = 0.005;
+      let rem = simDt;
+      while (rem > 0) {
+        const dt = Math.min(fixed, rem);
+        if (Math.hypot(state.x, state.y) < 0.8) {
+          running = false;
+          $('playBtn').textContent = 'Start';
+          return;
+        }
+        state = verletStep(state, dt);
+        wedgeTimer += dt;
+        rem -= dt;
+      }
+      trail.push({ x: state.x, y: state.y });
+      if (trail.length > 900) trail.shift();
+
+      curWedge.push({ x: state.x, y: state.y });
+      if (wedgeTimer >= WEDGE_DT) {
+        wedges.push({ pts: curWedge, parity: wedgeParity });
+        if (wedges.length > 8) wedges.shift();
+        wedgeParity = 1 - wedgeParity;
+        wedgeTimer = 0;
+        curWedge = [{ x: state.x, y: state.y }];
+      }
+    }
+
+    function draw() {
+      const { ctx, w, h } = setupCanvas(cv);
+      ctx.clearRect(0, 0, w, h);
+
+      // Auto-scale to keep orbit visible
+      let maxR = Math.max(cfg.r0 * 1.4, 15);
+      for (const p of trail) maxR = Math.max(maxR, Math.hypot(p.x, p.y) * 1.12);
+      maxR = Math.min(maxR, 42);
+      const scale = Math.min(w, h) * 0.45 / maxR;
+      const cx = w * 0.5;
+      const cy = h * 0.5;
+      const toX = (x) => cx + x * scale;
+      const toY = (y) => cy - y * scale;
+
+      // Subtle reference axes
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, cy); ctx.lineTo(w, cy);
+      ctx.moveTo(cx, 0); ctx.lineTo(cx, h);
+      ctx.stroke();
+
+      // Kepler II equal-time wedges
+      if (cfg.kepler) {
+        const allWedges = [...wedges, { pts: curWedge, parity: wedgeParity }];
+        for (const wg of allWedges) {
+          if (wg.pts.length < 2) continue;
+          ctx.fillStyle = wg.parity === 0 ? 'rgba(0, 114, 178, 0.22)' : 'rgba(213, 94, 0, 0.22)';
+          ctx.strokeStyle = wg.parity === 0 ? 'rgba(0, 114, 178, 0.5)' : 'rgba(213, 94, 0, 0.5)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          for (const p of wg.pts) ctx.lineTo(toX(p.x), toY(p.y));
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+
+      // Orbit trail
+      if (trail.length > 1) {
+        ctx.strokeStyle = '#0072b2';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(toX(trail[0].x), toY(trail[0].y));
+        for (let i = 1; i < trail.length; i++) ctx.lineTo(toX(trail[i].x), toY(trail[i].y));
+        ctx.stroke();
+      }
+
+      // Star at focus (0,0)
+      ctx.fillStyle = '#e69f00';
+      ctx.strokeStyle = '#d55e00';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Planet
+      const px = toX(state.x), py = toY(state.y);
+      ctx.fillStyle = '#0072b2';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(px, py, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Velocity arrow
+      drawArrow(ctx, px, py, px + state.vx * 4.2, py - state.vy * 4.2, '#d55e00', 'v', 2.5);
+
+      // Orbit type label
+      const m = orbitMetrics(state);
+      const kind = m.eps < 0.03 ? 'Körpálya' : m.eps < 1 ? 'Ellipszispálya' : 'Szökési pálya (hiperbola)';
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 16px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(kind, 18, 32);
+    }
+
+    function loop(ts) {
+      if (running) {
+        if (!lastTs) lastTs = ts;
+        const dt = Math.min(0.03, (ts - lastTs) / 1000) * cfg.spd * 2.2;
+        lastTs = ts;
+        advance(dt);
+        updateReadouts();
+        draw();
+      } else {
+        lastTs = ts;
+      }
+      requestAnimationFrame(loop);
+    }
+
+    const sR0  = bindSlider('sR0',  'vR0',  (v) => fmt(v, 1), (v) => { cfg.r0 = v; reset(); });
+    const sV0  = bindSlider('sV0',  'vV0',  (v) => fmt(v, 1), (v) => { cfg.v0 = v; reset(); });
+    const sSpd = bindSlider('sSpd', 'vSpd', (v) => fmt(v, 1) + '×', (v) => { cfg.spd = v; });
+
+    $('chkKepler').addEventListener('change', (e) => { cfg.kepler = e.target.checked; draw(); });
+
+    const presets = {
+      circle:  { r0: 10, v0: 10.0 },
+      ellipse: { r0: 10, v0: 11.4 },
+      comet:   { r0: 6,  v0: 16.4 }
+    };
+    document.querySelectorAll('[data-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const p = presets[btn.dataset.preset];
+        cfg.r0 = p.r0; cfg.v0 = p.v0;
+        sR0.value = p.r0; $('vR0').textContent = fmt(p.r0, 1);
+        sV0.value = p.v0; $('vV0').textContent = fmt(p.v0, 1);
+        reset();
+      });
+    });
+
+    $('playBtn').addEventListener('click', togglePlay);
+    $('resetBtn').addEventListener('click', reset);
+    bindShortcuts({ onPlay: togglePlay, onReset: reset });
+    window.addEventListener('resize', draw);
+
+    reset();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

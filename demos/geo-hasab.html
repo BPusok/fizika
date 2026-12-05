@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Téglatest és kocka (3D) – Geometria interaktív</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Téglatest és kocka (3D)</h1>
+    <div class="toolbar">
+      <button type="button" id="preCube">Kocka</button>
+      <button type="button" id="preBox" class="active">Téglatest</button>
+      <button type="button" id="preExplode">Robbantott</button>
+      <button type="button" id="preUnfold">3D kiterítés</button>
+      <button type="button" id="fsBtn" title="Teljes képernyő (F)">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv" class="orbit"></canvas>
+        <div class="overlay-hint" id="hint">Húzd a forgatáshoz · két ujjal nagyítás · kattints az értékekre kézi megadáshoz</div>
+        <div class="view-pills" aria-label="Nézetek">
+          <button type="button" class="vbtn active" data-view="3d">3D</button>
+          <button type="button" class="vbtn" data-view="front">Elölnézet</button>
+          <button type="button" class="vbtn" data-view="top">Felülnézet</button>
+        </div>
+      </div>
+
+      <div class="readouts">
+        <div class="stat"><span class="label">Alapátló (d)</span><strong id="oD">–</strong></div>
+        <div class="stat"><span class="label">Testátló (D)</span><strong id="oBigD">–</strong></div>
+        <div class="stat"><span class="label">Alaplap (Tₐ)</span><strong id="oTa">–</strong></div>
+        <div class="stat"><span class="label">Palást (P)</span><strong id="oP">–</strong></div>
+        <div class="stat"><span class="label">Felszín (A)</span><strong id="oFelszin">–</strong></div>
+        <div class="stat"><span class="label">Térfogat (V)</span><strong id="oV">–</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" id="unfoldAnimBtn" class="primary">Kiterítés animáció</button>
+        <button type="button" id="resetBtn">Alaphelyzet</button>
+      </div>
+
+      <div class="row">
+        <button type="button" id="spinBtn">Auto-forgatás</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="slUnfold">3D Kiterítés</label>
+          <span class="val" id="vUnfold">0%</span>
+        </div>
+        <input id="slUnfold" type="range" min="0" max="100" step="1" value="0">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="slExplode">Robbantott ábra</label>
+          <span class="val" id="vExplode">0%</span>
+        </div>
+        <input id="slExplode" type="range" min="0" max="100" step="1" value="0">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="slA"><span class="dot" style="background:var(--c-blue)"></span>Szélesség (a)</label>
+          <span class="val" id="vA">8,0 cm</span>
+        </div>
+        <input id="slA" type="range" min="2" max="12" step="0.5" value="8">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="slB"><span class="dot" style="background:var(--c-orange)"></span>Mélység (b)</label>
+          <span class="val" id="vB">5,0 cm</span>
+        </div>
+        <input id="slB" type="range" min="2" max="12" step="0.5" value="5">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="slC"><span class="dot" style="background:var(--c-green)"></span>Magasság (c)</label>
+          <span class="val" id="vC">6,0 cm</span>
+        </div>
+        <input id="slC" type="range" min="2" max="12" step="0.5" value="6">
+      </div>
+
+      <div class="part-toggles">
+        <label class="toggle-row"><input id="chkBaseTop" type="checkbox" checked><span><span class="dot" style="background:var(--c-blue)"></span>Alap / Fedő</span></label>
+        <label class="toggle-row"><input id="chkFrontBack" type="checkbox" checked><span><span class="dot" style="background:var(--c-orange)"></span>Elöl / Hátul</span></label>
+        <label class="toggle-row"><input id="chkSides" type="checkbox" checked><span><span class="dot" style="background:var(--c-green)"></span>Oldallapok</span></label>
+        <label class="toggle-row"><input id="chkSection" type="checkbox" checked><span><span class="dot" style="background:var(--c-purple)"></span>Átlók (d, D)</span></label>
+      </div>
+
+      <details>
+        <summary>Képletek (téglatest és kocka)</summary>
+        <div class="formulas">
+          <div><span class="c-blue">d</span> = √(<span class="c-blue">a</span>² + <span class="c-orange">b</span>²)</div>
+          <div><span class="c-purple">D</span> = √(<span class="c-blue">a</span>² + <span class="c-orange">b</span>² + <span class="c-green">c</span>²) = √(<span class="c-blue">d</span>² + <span class="c-green">c</span>²)</div>
+          <div><span class="c-blue">Tₐ</span> = <span class="c-blue">a</span>·<span class="c-orange">b</span> &nbsp;|&nbsp; <span class="c-green">P</span> = 2·(<span class="c-blue">a</span> + <span class="c-orange">b</span>)·<span class="c-green">c</span></div>
+          <div>A = 2·(<span class="c-blue">a</span>·<span class="c-orange">b</span> + <span class="c-blue">a</span>·<span class="c-green">c</span> + <span class="c-orange">b</span>·<span class="c-green">c</span>)</div>
+          <div>V = <span class="c-blue">a</span>·<span class="c-orange">b</span>·<span class="c-green">c</span></div>
+          <div>Kocka (a = b = c): A = 6·a² &nbsp;|&nbsp; V = a³ &nbsp;|&nbsp; D = a·√3</div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>Szóköz</strong> kiterítés · <strong>R</strong> alaphelyzet · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      // --- Pure geometry & 3D hierarchical cross-net unfolding ---
+      function boxMetrics(a, b, c) {
+        const d = Math.hypot(a, b);
+        const D = Math.hypot(a, b, c);
+        const Ta = a * b;
+        const P = 2 * (a + b) * c;
+        const A = 2 * (a * b + b * c + a * c);
+        const V = a * b * c;
+        return { d, D, Ta, P, A, V };
+      }
+
+      // Returns all 6 faces as { group, color, stroke, verts: [{x,y,z}*4], normal }
+      // for unfold u in [0, 1] and explodeGap >= 0.
+      function buildBoxFaces(a, b, c, u, explodeGap) {
+        const ha = a * 0.5, hb = b * 0.5, hc = c * 0.5;
+        const ang = u * (Math.PI / 2);
+        const ca = Math.cos(ang), sa = Math.sin(ang);
+        const c2 = Math.cos(2 * ang), s2 = Math.sin(2 * ang);
+
+        const shift = (verts, nx, ny, nz) => {
+          if (!explodeGap) return verts;
+          return verts.map(p => ({
+            x: p.x + nx * explodeGap,
+            y: p.y + ny * explodeGap,
+            z: p.z + nz * explodeGap
+          }));
+        };
+
+        // 1. Bottom face fixed at y = -c/2
+        const bottom = {
+          group: 'baseTop',
+          color: '#0072b2',
+          stroke: '#005587',
+          normal: { x: 0, y: -1, z: 0 },
+          verts: shift([
+            { x: -ha, y: -hc, z: -hb },
+            { x: ha, y: -hc, z: -hb },
+            { x: ha, y: -hc, z: hb },
+            { x: -ha, y: -hc, z: hb }
+          ], 0, -1, 0)
+        };
+
+        // 2. Right face (+x) hinged around (x=+a/2, y=-c/2)
+        const right = {
+          group: 'sides',
+          color: '#009e73',
+          stroke: '#007354',
+          normal: { x: ca, y: sa, z: 0 },
+          verts: shift([
+            { x: ha, y: -hc, z: -hb },
+            { x: ha, y: -hc, z: hb },
+            { x: ha + c * sa, y: -hc + c * ca, z: hb },
+            { x: ha + c * sa, y: -hc + c * ca, z: -hb }
+          ], ca, sa, 0)
+        };
+
+        // 3. Left face (-x) hinged around (x=-a/2, y=-c/2)
+        const left = {
+          group: 'sides',
+          color: '#009e73',
+          stroke: '#007354',
+          normal: { x: -ca, y: sa, z: 0 },
+          verts: shift([
+            { x: -ha, y: -hc, z: hb },
+            { x: -ha, y: -hc, z: -hb },
+            { x: -ha - c * sa, y: -hc + c * ca, z: -hb },
+            { x: -ha - c * sa, y: -hc + c * ca, z: hb }
+          ], -ca, sa, 0)
+        };
+
+        // 4. Front face (+z) hinged around (z=+b/2, y=-c/2)
+        const front = {
+          group: 'frontBack',
+          color: '#d55e00',
+          stroke: '#994200',
+          normal: { x: 0, y: sa, z: ca },
+          verts: shift([
+            { x: -ha, y: -hc, z: hb },
+            { x: ha, y: -hc, z: hb },
+            { x: ha, y: -hc + c * ca, z: hb + c * sa },
+            { x: -ha, y: -hc + c * ca, z: hb + c * sa }
+          ], 0, sa, ca)
+        };
+
+        // 5. Back face (-z) hinged around (z=-b/2, y=-c/2)
+        const yEdge = -hc + c * ca;
+        const zEdge = -hb - c * sa;
+        const back = {
+          group: 'frontBack',
+          color: '#d55e00',
+          stroke: '#994200',
+          normal: { x: 0, y: sa, z: -ca },
+          verts: shift([
+            { x: ha, y: -hc, z: -hb },
+            { x: -ha, y: -hc, z: -hb },
+            { x: -ha, y: yEdge, z: zEdge },
+            { x: ha, y: yEdge, z: zEdge }
+          ], 0, sa, -ca)
+        };
+
+        // 6. Top face hinged hierarchically to the top edge of Back,
+        // extending along (0, sin(2*ang), cos(2*ang)) by b.
+        const top = {
+          group: 'baseTop',
+          color: '#0072b2',
+          stroke: '#005587',
+          normal: { x: 0, y: c2, z: -s2 },
+          verts: shift([
+            { x: -ha, y: yEdge, z: zEdge },
+            { x: ha, y: yEdge, z: zEdge },
+            { x: ha, y: yEdge + b * s2, z: zEdge + b * c2 },
+            { x: -ha, y: yEdge + b * s2, z: zEdge + b * c2 }
+          ], 0, c2, -s2)
+        };
+
+        return [bottom, top, front, back, right, left];
+      }
+
+      function selfTest() {
+        const cube = boxMetrics(4, 4, 4);
+        console.assert(Math.abs(cube.A - 96) < 1e-9, 'Cube A', cube.A);
+        console.assert(Math.abs(cube.V - 64) < 1e-9, 'Cube V', cube.V);
+        console.assert(Math.abs(cube.D - Math.sqrt(48)) < 1e-9, 'Cube D', cube.D);
+
+        const box = boxMetrics(3, 4, 12);
+        console.assert(Math.abs(box.d - 5) < 1e-9, 'Box d', box.d);
+        console.assert(Math.abs(box.D - 13) < 1e-9, 'Box D', box.D);
+        console.assert(Math.abs(box.A - 192) < 1e-9, 'Box A', box.A);
+        console.assert(Math.abs(box.V - 144) < 1e-9, 'Box V', box.V);
+
+        // Verify at u = 1 all 6 faces lie flat at y = -c/2 with preserved dimensions
+        const a = 8, b = 5, c = 6;
+        const faces = buildBoxFaces(a, b, c, 1, 0);
+        console.assert(faces.length === 6, '6 faces');
+        const expectedAreas = [a * b, a * b, a * c, a * c, c * b, c * b];
+        faces.forEach((f, idx) => {
+          f.verts.forEach((p) => {
+            console.assert(Math.abs(p.y - (-c / 2)) < 1e-9, 'Flat y=-c/2 face ' + idx, p.y);
+          });
+          const e1 = Math.hypot(f.verts[1].x - f.verts[0].x, f.verts[1].y - f.verts[0].y, f.verts[1].z - f.verts[0].z);
+          const e2 = Math.hypot(f.verts[2].x - f.verts[1].x, f.verts[2].y - f.verts[1].y, f.verts[2].z - f.verts[1].z);
+          console.assert(Math.abs(e1 * e2 - expectedAreas[idx]) < 1e-9, 'Area preserved face ' + idx, e1 * e2);
+        });
+      }
+      selfTest();
+
+      // --- DOM ---
+      const { $, fmt, setupCanvas, bindSlider, updateSliderFill, bindShortcuts, shadeColor, faceNormal, attachOrbit } = window.Phys;
+      const cv = $('cv');
+
+      const st = {
+        a: 8, b: 5, c: 6,
+        explode: 0,
+        unfold: 0,
+        yaw: 0.65, pitch: 0.42, zoom: 1,
+        autoSpin: false,
+        animUnfold: null, // { from, to, fromYaw, fromPitch, toYaw, toPitch, start, dur }
+        showBaseTop: true, showFrontBack: true, showSides: true, showSection: true
+      };
+
+      function project(x, y, z, cx, cy, scale) {
+        const cyaw = Math.cos(st.yaw), syaw = Math.sin(st.yaw);
+        const x1 = x * cyaw + z * syaw;
+        const z1 = -x * syaw + z * cyaw;
+        const cp = Math.cos(st.pitch), sp = Math.sin(st.pitch);
+        const y2 = y * cp - z1 * sp;
+        const z2 = y * sp + z1 * cp;
+        const dist = 48;
+        const persp = dist / (dist - z2);
+        return { sx: cx + x1 * scale * persp, sy: cy - y2 * scale * persp, z: z2 };
+      }
+
+      function draw3D(ctx, w, h) {
+        ctx.clearRect(0, 0, w, h);
+
+        const met = boxMetrics(st.a, st.b, st.c);
+        const netW = st.a + 2 * st.c * st.unfold;
+        const netD = st.b + (2 * st.c + st.b) * st.unfold;
+        const maxDim = Math.max(netW, netD, st.c) * (1 + st.explode * 0.45);
+        const scale = (Math.min(w, h) * 0.56 / Math.max(8, maxDim)) * st.zoom;
+        const cx = w * 0.5, cy = h * 0.52;
+        const gap = st.explode * Math.max(2.5, Math.min(st.a, st.b, st.c) * 0.55);
+
+        const lx = 0.4, ly = 0.65, lz = 0.65;
+        const cyaw = Math.cos(st.yaw), syaw = Math.sin(st.yaw);
+        const cp = Math.cos(st.pitch), sp = Math.sin(st.pitch);
+        const rotN = (n) => {
+          const x1 = n.x * cyaw + n.z * syaw;
+          const z1 = -n.x * syaw + n.z * cyaw;
+          return { x: x1, y: n.y * cp - z1 * sp, z: n.y * sp + z1 * cp };
+        };
+
+        const rawFaces = buildBoxFaces(st.a, st.b, st.c, st.unfold, gap);
+        const visibleGroup = {
+          baseTop: st.showBaseTop,
+          frontBack: st.showFrontBack,
+          sides: st.showSides
+        };
+        const translucent = st.showSection && st.unfold < 0.05;
+
+        const faces = [];
+        for (const f of rawFaces) {
+          if (!visibleGroup[f.group]) continue;
+          const pts = f.verts.map(v => project(v.x, v.y, v.z, cx, cy, scale));
+          const rn = rotN(f.normal);
+          const lit = 0.66 + 0.34 * Math.abs(rn.x * lx + rn.y * ly + rn.z * lz);
+          faces.push({
+            pts,
+            z: (pts[0].z + pts[1].z + pts[2].z + pts[3].z) * 0.25,
+            fill: shadeColor(f.color, lit),
+            stroke: f.stroke,
+            alpha: translucent ? 0.55 : 0.9
+          });
+        }
+
+        faces.sort((p, q) => p.z - q.z);
+
+        for (const f of faces) {
+          ctx.save();
+          ctx.globalAlpha = f.alpha;
+          ctx.fillStyle = f.fill;
+          ctx.strokeStyle = f.stroke;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          f.pts.forEach((p, idx) => idx === 0 ? ctx.moveTo(p.sx, p.sy) : ctx.lineTo(p.sx, p.sy));
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Internal diagonals (d, D, c) when closed
+        if (st.showSection && st.unfold < 0.08) {
+          const ha = st.a * 0.5, hb = st.b * 0.5, hc = st.c * 0.5;
+          const p0 = project(-ha, -hc, hb, cx, cy, scale);
+          const p1 = project(ha, -hc, -hb, cx, cy, scale);
+          const p2 = project(ha, hc, -hb, cx, cy, scale);
+
+          ctx.save();
+          ctx.fillStyle = 'rgba(204, 121, 167, 0.22)';
+          ctx.beginPath();
+          ctx.moveTo(p0.sx, p0.sy); ctx.lineTo(p1.sx, p1.sy); ctx.lineTo(p2.sx, p2.sy);
+          ctx.closePath(); ctx.fill();
+
+          ctx.strokeStyle = '#0072b2'; ctx.lineWidth = 2.8;
+          ctx.beginPath(); ctx.moveTo(p0.sx, p0.sy); ctx.lineTo(p1.sx, p1.sy); ctx.stroke();
+
+          ctx.strokeStyle = '#009e73'; ctx.lineWidth = 2.5; ctx.setLineDash([5, 4]);
+          ctx.beginPath(); ctx.moveTo(p1.sx, p1.sy); ctx.lineTo(p2.sx, p2.sy); ctx.stroke();
+
+          ctx.setLineDash([]); ctx.strokeStyle = '#cc79a7'; ctx.lineWidth = 3.2;
+          ctx.beginPath(); ctx.moveTo(p0.sx, p0.sy); ctx.lineTo(p2.sx, p2.sy); ctx.stroke();
+
+          const tag = (text, x, y, color) => {
+            ctx.font = 'bold 14px ui-monospace, Consolas, monospace';
+            const tw = ctx.measureText(text).width;
+            ctx.fillStyle = 'rgba(255,255,255,0.92)';
+            ctx.fillRect(x - tw / 2 - 4, y - 12, tw + 8, 18);
+            ctx.fillStyle = color;
+            ctx.textAlign = 'center';
+            ctx.fillText(text, x, y + 1);
+          };
+          tag(`d=${fmt(met.d)}`, (p0.sx + p1.sx) / 2, (p0.sy + p1.sy) / 2 + 16, '#0072b2');
+          tag(`c=${fmt(st.c)}`, (p1.sx + p2.sx) / 2 + 28, (p1.sy + p2.sy) / 2, '#007354');
+          tag(`D=${fmt(met.D)}`, (p0.sx + p2.sx) / 2 - 18, (p0.sy + p2.sy) / 2 - 12, '#9d174d');
+          ctx.restore();
+        }
+
+        if (st.unfold > 0.1) {
+          ctx.save();
+          ctx.font = 'bold 14px ui-monospace, Consolas, monospace';
+          ctx.fillStyle = '#111111';
+          ctx.textAlign = 'right';
+          ctx.fillText(`Kiterítés: ${Math.round(st.unfold * 100)}% · A = ${fmt(met.A, 1)} cm²`, w - 16, 26);
+          ctx.restore();
+        }
+      }
+
+      function updateReadouts() {
+        const m = boxMetrics(st.a, st.b, st.c);
+        $('oD').textContent = `${fmt(m.d, 2)} cm`;
+        $('oBigD').textContent = `${fmt(m.D, 2)} cm`;
+        $('oTa').textContent = `${fmt(m.Ta, 1)} cm²`;
+        $('oP').textContent = `${fmt(m.P, 1)} cm²`;
+        $('oFelszin').textContent = `${fmt(m.A, 1)} cm²`;
+        $('oV').textContent = `${fmt(m.V, 1)} cm³`;
+      }
+
+      function draw() {
+        const { ctx, w, h } = setupCanvas(cv);
+        draw3D(ctx, w, h);
+        updateReadouts();
+      }
+
+      // --- Smooth 3D unfolding animation ---
+      function startUnfoldAnim(target) {
+        st.animUnfold = {
+          from: st.unfold,
+          to: target,
+          fromYaw: st.yaw,
+          fromPitch: st.pitch,
+          // Smoothly pitch camera toward 1.22 top-down when unfolding so cross net is super clear
+          toYaw: target > 0.5 ? 0 : 0.65,
+          toPitch: target > 0.5 ? 1.22 : 0.42,
+          start: performance.now(),
+          dur: 2000
+        };
+        st.autoSpin = false;
+        $('spinBtn').textContent = 'Auto-forgatás';
+      }
+
+      attachOrbit(cv, st, draw, { onInteract: () => { st.autoSpin = false; st.animUnfold = null; $('spinBtn').textContent = 'Auto-forgatás'; } });
+
+      function syncSliders() {
+        $('slA').value = st.a; $('vA').textContent = `${fmt(st.a)} cm`; updateSliderFill($('slA'));
+        $('slB').value = st.b; $('vB').textContent = `${fmt(st.b)} cm`; updateSliderFill($('slB'));
+        $('slC').value = st.c; $('vC').textContent = `${fmt(st.c)} cm`; updateSliderFill($('slC'));
+        $('slExplode').value = Math.round(st.explode * 100);
+        $('vExplode').textContent = `${Math.round(st.explode * 100)}%`; updateSliderFill($('slExplode'));
+        $('slUnfold').value = Math.round(st.unfold * 100);
+        $('vUnfold').textContent = `${Math.round(st.unfold * 100)}%`; updateSliderFill($('slUnfold'));
+      }
+
+      bindSlider('slUnfold', 'vUnfold', (v) => `${v}%`, (v) => { st.animUnfold = null; st.unfold = v / 100; draw(); });
+      bindSlider('slExplode', 'vExplode', (v) => `${v}%`, (v) => { st.explode = v / 100; draw(); });
+      bindSlider('slA', 'vA', (v) => `${fmt(v)} cm`, (v) => { st.a = v; draw(); });
+      bindSlider('slB', 'vB', (v) => `${fmt(v)} cm`, (v) => { st.b = v; draw(); });
+      bindSlider('slC', 'vC', (v) => `${fmt(v)} cm`, (v) => { st.c = v; draw(); });
+
+      $('chkBaseTop').addEventListener('change', (e) => { st.showBaseTop = e.target.checked; draw(); });
+      $('chkFrontBack').addEventListener('change', (e) => { st.showFrontBack = e.target.checked; draw(); });
+      $('chkSides').addEventListener('change', (e) => { st.showSides = e.target.checked; draw(); });
+      $('chkSection').addEventListener('change', (e) => { st.showSection = e.target.checked; draw(); });
+
+      const setPresetActive = (id) => {
+        ['preCube', 'preBox', 'preExplode', 'preUnfold'].forEach(k => $(k).classList.toggle('active', k === id));
+      };
+
+      $('preCube').addEventListener('click', () => {
+        st.animUnfold = null;
+        st.a = 6; st.b = 6; st.c = 6; st.explode = 0; st.unfold = 0; st.zoom = 1;
+        st.yaw = 0.65; st.pitch = 0.42;
+        setPresetActive('preCube'); syncSliders(); draw();
+      });
+      $('preBox').addEventListener('click', () => {
+        st.animUnfold = null;
+        st.a = 8; st.b = 5; st.c = 6; st.explode = 0; st.unfold = 0; st.zoom = 1;
+        st.yaw = 0.65; st.pitch = 0.42;
+        setPresetActive('preBox'); syncSliders(); draw();
+      });
+      $('preExplode').addEventListener('click', () => {
+        st.animUnfold = null;
+        st.explode = 0.75; st.unfold = 0;
+        setPresetActive('preExplode'); syncSliders(); draw();
+      });
+      $('preUnfold').addEventListener('click', () => {
+        st.explode = 0;
+        setPresetActive('preUnfold');
+        startUnfoldAnim(st.unfold > 0.5 ? 0 : 1);
+      });
+
+      const toggleUnfold = () => startUnfoldAnim(st.unfold > 0.5 ? 0 : 1);
+      $('unfoldAnimBtn').addEventListener('click', toggleUnfold);
+
+      $('spinBtn').addEventListener('click', () => {
+        st.autoSpin = !st.autoSpin;
+        $('spinBtn').textContent = st.autoSpin ? 'Megállít' : 'Auto-forgatás';
+      });
+
+      const resetAll = () => {
+        st.animUnfold = null;
+        st.yaw = 0.65; st.pitch = 0.42; st.zoom = 1; st.explode = 0; st.unfold = 0; st.autoSpin = false;
+        $('spinBtn').textContent = 'Auto-forgatás';
+        syncSliders(); draw();
+      };
+      $('resetBtn').addEventListener('click', resetAll);
+      bindShortcuts({ onPlay: toggleUnfold, onReset: resetAll });
+
+      function tick(now) {
+        let dirty = false;
+        if (st.animUnfold) {
+          const a = st.animUnfold;
+          const raw = Math.min(1, (now - a.start) / a.dur);
+          const ease = raw < 0.5 ? 4 * raw * raw * raw : 1 - Math.pow(-2 * raw + 2, 3) / 2;
+          st.unfold = a.from + (a.to - a.from) * ease;
+          st.yaw = a.fromYaw + (a.toYaw - a.fromYaw) * ease;
+          st.pitch = a.fromPitch + (a.toPitch - a.fromPitch) * ease;
+          $('slUnfold').value = Math.round(st.unfold * 100);
+          $('vUnfold').textContent = `${Math.round(st.unfold * 100)}%`;
+          updateSliderFill($('slUnfold'));
+          if (raw >= 1) st.animUnfold = null;
+          dirty = true;
+        } else if (st.autoSpin) {
+          st.yaw += 0.012;
+          dirty = true;
+        }
+        if (dirty) draw();
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+
+      window.addEventListener('resize', draw);
+      syncSliders();
+      draw();
+    })();
+  </script>
+</body>
+</html>

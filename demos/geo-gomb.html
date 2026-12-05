@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gömb és gömbszelet (3D) – Geometria interaktív</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Gömb és gömbszelet (3D)</h1>
+    <div class="toolbar">
+      <button type="button" id="preFull" class="active">Teljes gömb</button>
+      <button type="button" id="preHemi">Félgömb</button>
+      <button type="button" id="preCap">Gömbszelet</button>
+      <button type="button" id="preSection">Belső sugár</button>
+      <button type="button" id="fsBtn" title="Teljes képernyő (F)">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv" class="orbit"></canvas>
+        <div class="overlay-hint" id="hint">Húzd a forgatáshoz · két ujjal nagyítás · kattints az értékekre kézi megadáshoz</div>
+        <div class="view-pills" aria-label="Nézetek">
+          <button type="button" class="vbtn active" data-view="3d">3D</button>
+          <button type="button" class="vbtn" data-view="front">Elölnézet</button>
+          <button type="button" class="vbtn" data-view="top">Felülnézet</button>
+        </div>
+      </div>
+
+      <div class="readouts">
+        <div class="stat"><span class="label">Metszet sugár (ρ)</span><strong id="oRho">–</strong></div>
+        <div class="stat"><span class="label">Gömbsüveg (A_süveg)</span><strong id="oAcap">–</strong></div>
+        <div class="stat"><span class="label">Gömbszelet (V_szelet)</span><strong id="oVcap">–</strong></div>
+        <div class="stat"><span class="label">Gömb felszín (A_gömb)</span><strong id="oAgomb">–</strong></div>
+        <div class="stat"><span class="label">Gömb térfogat (V_gömb)</span><strong id="oVgomb">–</strong></div>
+        <div class="stat"><span class="label">Távolság (d)</span><strong id="oD">–</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" id="openAnimBtn" class="primary">Szétnyitás animáció</button>
+        <button type="button" id="resetBtn">Alaphelyzet</button>
+      </div>
+
+      <div class="row">
+        <button type="button" id="spinBtn">Auto-forgatás</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="slExplode">Robbantott metszet</label>
+          <span class="val" id="vExplode">0%</span>
+        </div>
+        <input id="slExplode" type="range" min="0" max="100" step="1" value="0">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="slR"><span class="dot" style="background:var(--c-blue)"></span>Sugár (R)</label>
+          <span class="val" id="vR">6,0 cm</span>
+        </div>
+        <input id="slR" type="range" min="2" max="10" step="0.5" value="6">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="slH"><span class="dot" style="background:var(--c-orange)"></span>Szelet magassága (h)</label>
+          <span class="val" id="vH">3,0 cm</span>
+        </div>
+        <input id="slH" type="range" min="0.5" max="11.5" step="0.5" value="3">
+      </div>
+
+      <div class="part-toggles">
+        <label class="toggle-row"><input id="chkCap" type="checkbox" checked><span><span class="dot" style="background:var(--c-orange)"></span>Gömbszelet</span></label>
+        <label class="toggle-row"><input id="chkBody" type="checkbox" checked><span><span class="dot" style="background:var(--c-blue)"></span>Alsó rész</span></label>
+        <label class="toggle-row"><input id="chkCut" type="checkbox" checked><span><span class="dot" style="background:var(--c-green)"></span>Metszetkör (ρ)</span></label>
+        <label class="toggle-row"><input id="chkSection" type="checkbox"><span><span class="dot" style="background:var(--c-purple)"></span>R, ρ, h</span></label>
+      </div>
+
+      <details>
+        <summary>Képletek (gömb és gömbszelet)</summary>
+        <div class="formulas">
+          <div><span class="c-green">ρ</span> = √(<span class="c-orange">h</span>·(2·<span class="c-blue">R</span> − <span class="c-orange">h</span>)) &nbsp;|&nbsp; d = |<span class="c-blue">R</span> − <span class="c-orange">h</span>|</div>
+          <div><span class="c-purple">R</span>² = <span class="c-green">ρ</span>² + d²</div>
+          <div><span class="c-orange">A_süveg</span> = 2·π·<span class="c-blue">R</span>·<span class="c-orange">h</span></div>
+          <div><span class="c-orange">V_szelet</span> = π·<span class="c-orange">h</span>²·(<span class="c-blue">R</span> − <span class="c-orange">h</span>/3)</div>
+          <div><span class="c-blue">A_gömb</span> = 4·π·<span class="c-blue">R</span>² &nbsp;|&nbsp; <span class="c-blue">V_gömb</span> = (4/3)·π·<span class="c-blue">R</span>³</div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>Szóköz</strong> szétnyitás · <strong>R</strong> alaphelyzet · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      // --- Pure sphere & spherical cap geometry ---
+      function sphereMetrics(R, h) {
+        const clampedH = Math.max(0, Math.min(2 * R, h));
+        const rho = Math.sqrt(Math.max(0, clampedH * (2 * R - clampedH)));
+        const d = Math.abs(R - clampedH);
+        const A_cap = 2 * Math.PI * R * clampedH;
+        const V_cap = Math.PI * clampedH * clampedH * (R - clampedH / 3);
+        const A_sphere = 4 * Math.PI * R * R;
+        const V_sphere = (4 / 3) * Math.PI * R * R * R;
+        return { rho, d, A_cap, V_cap, A_sphere, V_sphere };
+      }
+
+      function selfTest() {
+        const full = sphereMetrics(3, 0);
+        console.assert(Math.abs(full.A_sphere - 36 * Math.PI) < 1e-9, 'Sphere A', full.A_sphere);
+        console.assert(Math.abs(full.V_sphere - 36 * Math.PI) < 1e-9, 'Sphere V', full.V_sphere);
+
+        const hemi = sphereMetrics(6, 6);
+        console.assert(Math.abs(hemi.rho - 6) < 1e-9, 'Hemisphere rho', hemi.rho);
+        console.assert(Math.abs(hemi.A_cap - 72 * Math.PI) < 1e-9, 'Hemisphere A_cap', hemi.A_cap);
+        console.assert(Math.abs(hemi.V_cap - 144 * Math.PI) < 1e-9, 'Hemisphere V_cap', hemi.V_cap);
+
+        const pyth = sphereMetrics(5, 2);
+        console.assert(Math.abs(pyth.rho - 4) < 1e-9, 'Pythagoras rho', pyth.rho);
+        console.assert(Math.abs(pyth.d - 3) < 1e-9, 'Pythagoras d', pyth.d);
+        console.assert(Math.abs(pyth.rho * pyth.rho + pyth.d * pyth.d - 25) < 1e-9, 'Pythagoras rho^2+d^2');
+      }
+      selfTest();
+
+      // --- DOM ---
+      const { $, fmt, setupCanvas, bindSlider, updateSliderFill, bindShortcuts, shadeColor, faceNormal, attachOrbit } = window.Phys;
+      const cv = $('cv');
+
+      const st = {
+        R: 6, h: 3,
+        explode: 0,
+        yaw: 0.65, pitch: 0.36, zoom: 1,
+        autoSpin: false,
+        animExplode: null, // { from, to, start, dur }
+        showCap: true, showBody: true, showCut: true, showSection: false
+      };
+
+      const LON_SEGS = 36;
+
+      function project(x, y, z, cx, cy, scale) {
+        const cyaw = Math.cos(st.yaw), syaw = Math.sin(st.yaw);
+        const x1 = x * cyaw + z * syaw;
+        const z1 = -x * syaw + z * cyaw;
+        const cp = Math.cos(st.pitch), sp = Math.sin(st.pitch);
+        const y2 = y * cp - z1 * sp;
+        const z2 = y * sp + z1 * cp;
+        const dist = 46;
+        const persp = dist / (dist - z2);
+        return { sx: cx + x1 * scale * persp, sy: cy - y2 * scale * persp, z: z2 };
+      }
+
+      function draw3D(ctx, w, h) {
+        ctx.clearRect(0, 0, w, h);
+
+        const met = sphereMetrics(st.R, st.h);
+        const yCut = st.R - st.h;
+        const phiCut = Math.acos(Math.max(-1, Math.min(1, yCut / st.R)));
+        const dyCap = st.explode * st.R * 0.85;
+        const dyBody = st.explode * st.R * 0.2;
+
+        const maxDim = st.R * (2.2 + st.explode * 1.15);
+        const scale = (Math.min(w, h) * 0.54 / Math.max(6, maxDim)) * st.zoom;
+        const cx = w * 0.5, cy = h * 0.54;
+
+        const lx = 0.4, ly = 0.65, lz = 0.65;
+        const cyaw = Math.cos(st.yaw), syaw = Math.sin(st.yaw);
+        const cp = Math.cos(st.pitch), sp = Math.sin(st.pitch);
+        const rotN = (n) => {
+          const x1 = n.x * cyaw + n.z * syaw;
+          const z1 = -n.x * syaw + n.z * cyaw;
+          return { x: x1, y: n.y * cp - z1 * sp, z: n.y * sp + z1 * cp };
+        };
+
+        const faces = [];
+        const shellAlpha = st.showSection ? 0.48 : 0.92;
+
+        const addSphereBand = (phi0, phi1, latSteps, dy, color, stroke) => {
+          for (let i = 0; i < latSteps; i++) {
+            const pA = phi0 + (phi1 - phi0) * (i / latSteps);
+            const pB = phi0 + (phi1 - phi0) * ((i + 1) / latSteps);
+            const pMid = 0.5 * (pA + pB);
+            const yA = st.R * Math.cos(pA) + dy;
+            const yB = st.R * Math.cos(pB) + dy;
+            const rA = st.R * Math.sin(pA);
+            const rB = st.R * Math.sin(pB);
+
+            for (let j = 0; j < LON_SEGS; j++) {
+              const t0 = (j / LON_SEGS) * Math.PI * 2;
+              const t1 = ((j + 1) / LON_SEGS) * Math.PI * 2;
+              const tMid = 0.5 * (t0 + t1);
+              const cos0 = Math.cos(t0), sin0 = Math.sin(t0);
+              const cos1 = Math.cos(t1), sin1 = Math.sin(t1);
+
+              const pts3 = [];
+              if (rA > 1e-6) {
+                pts3.push({ x: rA * cos0, y: yA, z: rA * sin0 });
+                pts3.push({ x: rA * cos1, y: yA, z: rA * sin1 });
+              } else {
+                pts3.push({ x: 0, y: yA, z: 0 });
+              }
+              if (rB > 1e-6) {
+                pts3.push({ x: rB * cos1, y: yB, z: rB * sin1 });
+                pts3.push({ x: rB * cos0, y: yB, z: rB * sin0 });
+              } else {
+                pts3.push({ x: 0, y: yB, z: 0 });
+              }
+
+              const proj = pts3.map(p => project(p.x, p.y, p.z, cx, cy, scale));
+              const nx = Math.sin(pMid) * Math.cos(tMid);
+              const ny = Math.cos(pMid);
+              const nz = Math.sin(pMid) * Math.sin(tMid);
+              const rn = rotN({ x: nx, y: ny, z: nz });
+              // Back-face cull opaque outer shell when section triangle is off for crisp sphere rendering
+              if (!st.showSection && rn.z < -0.15) continue;
+
+              const diff = Math.max(0, rn.x * lx + rn.y * ly + rn.z * lz);
+              const lit = 0.42 + 0.62 * (st.showSection ? Math.abs(rn.x * lx + rn.y * ly + rn.z * lz) : diff);
+              faces.push({
+                pts: proj,
+                z: proj.reduce((s, p) => s + p.z, 0) / proj.length,
+                fill: shadeColor(color, lit),
+                stroke,
+                lineWidth: 0.6,
+                alpha: shellAlpha
+              });
+            }
+          }
+        };
+
+        const addCutDisk = (yPos, normalY) => {
+          if (met.rho <= 1e-4) return;
+          const pts3 = [];
+          for (let j = 0; j < LON_SEGS; j++) {
+            const t = (j / LON_SEGS) * Math.PI * 2;
+            pts3.push({ x: met.rho * Math.cos(t), y: yPos, z: met.rho * Math.sin(t) });
+          }
+          const proj = pts3.map(p => project(p.x, p.y, p.z, cx, cy, scale));
+          const rn = rotN({ x: 0, y: normalY, z: 0 });
+          const lit = 0.7 + 0.3 * Math.abs(rn.x * lx + rn.y * ly + rn.z * lz);
+          faces.push({
+            pts: proj,
+            z: proj.reduce((s, p) => s + p.z, 0) / proj.length,
+            fill: shadeColor('#009e73', lit),
+            stroke: '#007354',
+            lineWidth: 1.3,
+            alpha: st.showSection ? 0.58 : 0.92
+          });
+        };
+
+        if (st.showCap) {
+          const capLat = Math.max(4, Math.round(16 * phiCut / Math.PI));
+          addSphereBand(0, phiCut, capLat, dyCap, '#d55e00', 'rgba(130, 52, 0, 0.25)');
+          if (st.showCut) addCutDisk(yCut + dyCap, -1);
+        }
+
+        if (st.showBody) {
+          const bodyLat = Math.max(6, Math.round(20 * (Math.PI - phiCut) / Math.PI));
+          addSphereBand(phiCut, Math.PI, bodyLat, -dyBody, '#0072b2', 'rgba(0, 62, 102, 0.25)');
+          if (st.showCut && st.explode > 0.01) addCutDisk(yCut - dyBody, 1);
+        }
+
+        faces.sort((a, b) => a.z - b.z);
+
+        for (const f of faces) {
+          ctx.save();
+          ctx.globalAlpha = f.alpha;
+          ctx.fillStyle = f.fill;
+          ctx.strokeStyle = f.stroke;
+          ctx.lineWidth = f.lineWidth;
+          ctx.beginPath();
+          f.pts.forEach((p, idx) => idx === 0 ? ctx.moveTo(p.sx, p.sy) : ctx.lineTo(p.sx, p.sy));
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Internal right-triangle (R, rho, d, h)
+        if (st.showSection) {
+          const o = project(0, -dyBody, 0, cx, cy, scale);
+          const c = project(0, yCut - dyBody, 0, cx, cy, scale);
+          const p = project(met.rho, yCut - dyBody, 0, cx, cy, scale);
+          const cCap = project(0, yCut + dyCap, 0, cx, cy, scale);
+          const nCap = project(0, st.R + dyCap, 0, cx, cy, scale);
+
+          ctx.save();
+          ctx.fillStyle = 'rgba(204, 121, 167, 0.25)';
+          ctx.beginPath();
+          ctx.moveTo(o.sx, o.sy); ctx.lineTo(c.sx, c.sy); ctx.lineTo(p.sx, p.sy);
+          ctx.closePath(); ctx.fill();
+
+          // d = |R - h|
+          if (met.d > 0.05) {
+            ctx.strokeStyle = '#111111'; ctx.lineWidth = 2.4; ctx.setLineDash([5, 4]);
+            ctx.beginPath(); ctx.moveTo(o.sx, o.sy); ctx.lineTo(c.sx, c.sy); ctx.stroke();
+          }
+
+          // h on cap
+          ctx.strokeStyle = '#d55e00'; ctx.lineWidth = 2.5; ctx.setLineDash([4, 4]);
+          ctx.beginPath(); ctx.moveTo(cCap.sx, cCap.sy); ctx.lineTo(nCap.sx, nCap.sy); ctx.stroke();
+
+          // rho
+          ctx.setLineDash([]); ctx.strokeStyle = '#009e73'; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(c.sx, c.sy); ctx.lineTo(p.sx, p.sy); ctx.stroke();
+
+          // R
+          ctx.strokeStyle = '#cc79a7'; ctx.lineWidth = 3.2;
+          ctx.beginPath(); ctx.moveTo(o.sx, o.sy); ctx.lineTo(p.sx, p.sy); ctx.stroke();
+
+          // Sphere center dot
+          ctx.fillStyle = '#111111';
+          ctx.beginPath(); ctx.arc(o.sx, o.sy, 4, 0, Math.PI * 2); ctx.fill();
+
+          const tag = (text, x, y, color) => {
+            ctx.font = 'bold 14px ui-monospace, Consolas, monospace';
+            const tw = ctx.measureText(text).width;
+            ctx.fillStyle = 'rgba(255,255,255,0.92)';
+            ctx.fillRect(x - tw / 2 - 4, y - 12, tw + 8, 18);
+            ctx.fillStyle = color;
+            ctx.textAlign = 'center';
+            ctx.fillText(text, x, y + 1);
+          };
+          tag(`R=${fmt(st.R)}`, (o.sx + p.sx) / 2 + 22, (o.sy + p.sy) / 2 + 10, '#9d174d');
+          tag(`ρ=${fmt(met.rho)}`, (c.sx + p.sx) / 2, (c.sy + p.sy) / 2 - 14, '#007354');
+          tag(`h=${fmt(st.h)}`, (cCap.sx + nCap.sx) / 2 - 28, (cCap.sy + nCap.sy) / 2, '#b44a00');
+          if (met.d > 0.05) {
+            tag(`d=${fmt(met.d)}`, (o.sx + c.sx) / 2 - 28, (o.sy + c.sy) / 2, '#111111');
+          }
+          ctx.restore();
+        }
+      }
+
+      function updateReadouts() {
+        const m = sphereMetrics(st.R, st.h);
+        $('oRho').textContent = `${fmt(m.rho, 2)} cm`;
+        $('oAcap').textContent = `${fmt(m.A_cap, 1)} cm²`;
+        $('oVcap').textContent = `${fmt(m.V_cap, 1)} cm³`;
+        $('oAgomb').textContent = `${fmt(m.A_sphere, 1)} cm²`;
+        $('oVgomb').textContent = `${fmt(m.V_sphere, 1)} cm³`;
+        $('oD').textContent = `${fmt(m.d, 2)} cm`;
+      }
+
+      function draw() {
+        const { ctx, w, h } = setupCanvas(cv);
+        draw3D(ctx, w, h);
+        updateReadouts();
+      }
+
+      // --- Smooth explode animation ---
+      function startExplodeAnim(target) {
+        st.animExplode = {
+          from: st.explode,
+          to: target,
+          start: performance.now(),
+          dur: 1600
+        };
+        st.autoSpin = false;
+        $('spinBtn').textContent = 'Auto-forgatás';
+      }
+
+      attachOrbit(cv, st, draw, { onInteract: () => { st.autoSpin = false; st.animExplode = null; $('spinBtn').textContent = 'Auto-forgatás'; } });
+
+      function syncSliders() {
+        const slH = $('slH');
+        const maxH = 2 * st.R - 0.5;
+        slH.max = maxH;
+        st.h = Math.max(0.5, Math.min(maxH, st.h));
+
+        $('slR').value = st.R; $('vR').textContent = `${fmt(st.R)} cm`; updateSliderFill($('slR'));
+        slH.value = st.h; $('vH').textContent = `${fmt(st.h)} cm`; updateSliderFill(slH);
+        $('slExplode').value = Math.round(st.explode * 100);
+        $('vExplode').textContent = `${Math.round(st.explode * 100)}%`; updateSliderFill($('slExplode'));
+      }
+
+      bindSlider('slExplode', 'vExplode', (v) => `${v}%`, (v) => { st.animExplode = null; st.explode = v / 100; draw(); });
+      bindSlider('slR', 'vR', (v) => `${fmt(v)} cm`, (v) => {
+        st.R = v;
+        const slH = $('slH');
+        const maxH = 2 * st.R - 0.5;
+        slH.max = maxH;
+        if (st.h > maxH) {
+          st.h = maxH;
+          slH.value = st.h;
+          $('vH').textContent = `${fmt(st.h)} cm`;
+        }
+        updateSliderFill(slH);
+        draw();
+      });
+      bindSlider('slH', 'vH', (v) => `${fmt(v)} cm`, (v) => { st.h = v; draw(); });
+
+      $('chkCap').addEventListener('change', (e) => { st.showCap = e.target.checked; draw(); });
+      $('chkBody').addEventListener('change', (e) => { st.showBody = e.target.checked; draw(); });
+      $('chkCut').addEventListener('change', (e) => { st.showCut = e.target.checked; draw(); });
+      $('chkSection').addEventListener('change', (e) => { st.showSection = e.target.checked; draw(); });
+
+      const setPresetActive = (id) => {
+        ['preFull', 'preHemi', 'preCap', 'preSection'].forEach(k => $(k).classList.toggle('active', k === id));
+      };
+
+      $('preFull').addEventListener('click', () => {
+        st.animExplode = null;
+        st.explode = 0; st.showSection = false; $('chkSection').checked = false;
+        setPresetActive('preFull'); syncSliders(); draw();
+      });
+      $('preHemi').addEventListener('click', () => {
+        st.animExplode = null;
+        st.h = st.R; st.explode = 0.6;
+        setPresetActive('preHemi'); syncSliders(); draw();
+      });
+      $('preCap').addEventListener('click', () => {
+        st.animExplode = null;
+        st.h = Math.min(3, 2 * st.R - 0.5); st.explode = 0.7;
+        setPresetActive('preCap'); syncSliders(); draw();
+      });
+      $('preSection').addEventListener('click', () => {
+        st.animExplode = null;
+        st.showSection = true; $('chkSection').checked = true;
+        st.explode = 0.65;
+        setPresetActive('preSection'); syncSliders(); draw();
+      });
+
+      const toggleOpen = () => startExplodeAnim(st.explode > 0.35 ? 0 : 0.75);
+      $('openAnimBtn').addEventListener('click', toggleOpen);
+
+      $('spinBtn').addEventListener('click', () => {
+        st.autoSpin = !st.autoSpin;
+        $('spinBtn').textContent = st.autoSpin ? 'Megállít' : 'Auto-forgatás';
+      });
+
+      const resetAll = () => {
+        st.animExplode = null;
+        st.yaw = 0.65; st.pitch = 0.36; st.zoom = 1; st.explode = 0; st.autoSpin = false;
+        $('spinBtn').textContent = 'Auto-forgatás';
+        syncSliders(); draw();
+      };
+      $('resetBtn').addEventListener('click', resetAll);
+      bindShortcuts({ onPlay: toggleOpen, onReset: resetAll });
+
+      function tick(now) {
+        let dirty = false;
+        if (st.animExplode) {
+          const a = st.animExplode;
+          const raw = Math.min(1, (now - a.start) / a.dur);
+          const ease = raw < 0.5 ? 4 * raw * raw * raw : 1 - Math.pow(-2 * raw + 2, 3) / 2;
+          st.explode = a.from + (a.to - a.from) * ease;
+          $('slExplode').value = Math.round(st.explode * 100);
+          $('vExplode').textContent = `${Math.round(st.explode * 100)}%`;
+          updateSliderFill($('slExplode'));
+          if (raw >= 1) st.animExplode = null;
+          dirty = true;
+        } else if (st.autoSpin) {
+          st.yaw += 0.012;
+          dirty = true;
+        }
+        if (dirty) draw();
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+
+      window.addEventListener('resize', draw);
+      syncSliders();
+      draw();
+    })();
+  </script>
+</body>
+</html>

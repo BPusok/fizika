@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Soros és párhuzamos áramkör — Fizika</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Soros és párhuzamos áramkör (Ohm-törvény)</h1>
+    <div class="toolbar">
+      <button type="button" id="preEqual">Azonos izzók</button>
+      <button type="button" id="preBlown">Soros kiégés</button>
+      <button type="button" id="preParallel">Párhuzamos (6 Ω / 12 Ω)</button>
+      <button type="button" id="fsBtn">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv"></canvas>
+        <div class="overlay-hint">Kattints a kapcsolóra a nyitáshoz / záráshoz</div>
+      </div>
+      <div class="readouts">
+        <div class="stat"><span class="label">Eredő ellenállás (Rₑ)</span><strong id="oRe">—</strong></div>
+        <div class="stat"><span class="label">Főági áram (I_össz)</span><strong id="oItot" class="c-blue">—</strong></div>
+        <div class="stat"><span class="label">1. izzó árama (I₁)</span><strong id="oI1" class="c-orange">—</strong></div>
+        <div class="stat"><span class="label">2. izzó árama (I₂)</span><strong id="oI2" class="c-green">—</strong></div>
+        <div class="stat"><span class="label">1. izzó telj. (P₁)</span><strong id="oP1">—</strong></div>
+        <div class="stat"><span class="label">2. izzó telj. (P₂)</span><strong id="oP2">—</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" id="playBtn" class="primary">Szünet</button>
+        <button type="button" id="resetBtn">Alaphelyzet</button>
+      </div>
+
+      <div class="row">
+        <button type="button" id="modeSeries" class="active">Soros</button>
+        <button type="button" id="modeParallel">Párhuzamos</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head"><span>Feszültség (U)</span><span class="val" id="vU"></span></div>
+        <input type="range" id="sU" min="1" max="24" step="0.5" value="12">
+      </div>
+      <div class="control">
+        <div class="control-head"><span class="c-orange">1. izzó ellenállása (R₁)</span><span class="val" id="vR1"></span></div>
+        <input type="range" id="sR1" min="2" max="40" step="1" value="6">
+      </div>
+      <div class="control">
+        <div class="control-head"><span class="c-green">2. izzó ellenállása (R₂)</span><span class="val" id="vR2"></span></div>
+        <input type="range" id="sR2" min="2" max="40" step="1" value="12">
+      </div>
+
+      <label class="toggle-row"><input type="checkbox" id="chkClosed" checked> Kapcsoló bekapcsolva</label>
+      <label class="toggle-row"><input type="checkbox" id="chkBlown1"> 1. izzó kiégett</label>
+
+      <details>
+        <summary>Képletek</summary>
+        <div class="formulas">
+          <div>Ohm-törvény: <strong>I = U / R</strong></div>
+          <div>Soros: <strong>Rₑ = R₁ + R₂</strong>, &nbsp;I₁ = I₂ = I_össz</div>
+          <div>Párhuzamos: <strong>1/Rₑ = 1/R₁ + 1/R₂</strong>, &nbsp;I_össz = I₁ + I₂</div>
+          <div>Teljesítmény: <strong>P = U · I = I² · R</strong></div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>Szóköz</strong> indít/szünet · <strong>R</strong> alaphelyzet · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    'use strict';
+
+    function solveCircuit({ U, R1, R2, mode, closed, blown1 }) {
+      if (!closed) {
+        return { Re: Infinity, Itot: 0, I1: 0, I2: 0, U1: 0, U2: 0, P1: 0, P2: 0 };
+      }
+      if (mode === 'series') {
+        if (blown1) {
+          return { Re: Infinity, Itot: 0, I1: 0, I2: 0, U1: U, U2: 0, P1: 0, P2: 0 };
+        }
+        const Re = R1 + R2;
+        const Itot = U / Re;
+        const U1 = Itot * R1;
+        const U2 = Itot * R2;
+        return { Re, Itot, I1: Itot, I2: Itot, U1, U2, P1: U1 * Itot, P2: U2 * Itot };
+      }
+      // parallel
+      if (blown1) {
+        const I2 = U / R2;
+        return { Re: R2, Itot: I2, I1: 0, I2, U1: U, U2: U, P1: 0, P2: U * I2 };
+      }
+      const Re = (R1 * R2) / (R1 + R2);
+      const I1 = U / R1;
+      const I2 = U / R2;
+      const Itot = I1 + I2;
+      return { Re, Itot, I1, I2, U1: U, U2: U, P1: U * I1, P2: U * I2 };
+    }
+
+    function selfTest() {
+      const eps = 1e-9;
+      const s = solveCircuit({ U: 12, R1: 4, R2: 8, mode: 'series', closed: true, blown1: false });
+      console.assert(Math.abs(s.Re - 12) < eps, 'Series Re = R1 + R2');
+      console.assert(Math.abs(s.Itot - 1) < eps && Math.abs(s.I1 - 1) < eps && Math.abs(s.I2 - 1) < eps, 'Series Ohm law');
+      console.assert(Math.abs((s.P1 + s.P2) - 12 * s.Itot) < eps, 'Series power conservation');
+
+      const p = solveCircuit({ U: 12, R1: 6, R2: 12, mode: 'parallel', closed: true, blown1: false });
+      console.assert(Math.abs(1 / p.Re - (1 / 6 + 1 / 12)) < eps, 'Parallel 1/Re = 1/R1 + 1/R2');
+      console.assert(Math.abs(p.I1 - 2) < eps && Math.abs(p.I2 - 1) < eps && Math.abs(p.Itot - 3) < eps, 'Parallel branch currents');
+      console.assert(Math.abs((p.P1 + p.P2) - 12 * p.Itot) < eps, 'Parallel power conservation');
+
+      const sb = solveCircuit({ U: 12, R1: 6, R2: 12, mode: 'series', closed: true, blown1: true });
+      console.assert(sb.Itot === 0 && sb.I2 === 0, 'Series blown bulb opens circuit');
+
+      const pb = solveCircuit({ U: 12, R1: 6, R2: 12, mode: 'parallel', closed: true, blown1: true });
+      console.assert(pb.I1 === 0 && Math.abs(pb.I2 - 1) < eps && Math.abs(pb.Itot - 1) < eps, 'Parallel blown bulb leaves branch 2 working');
+    }
+    selfTest();
+    // --- DOM ---
+
+    const { $, fmt, setupCanvas, bindSlider, bindShortcuts } = Phys;
+    const cv = $('cv');
+
+    const state = {
+      U: 12, R1: 6, R2: 12,
+      mode: 'series',
+      closed: true,
+      blown1: false,
+      running: true,
+      phaseTot: 0, phase1: 0, phase2: 0,
+      switchBox: { x: 0, y: 0, r: 30 }
+    };
+
+    function setMode(m) {
+      state.mode = m;
+      $('modeSeries').classList.toggle('active', m === 'series');
+      $('modeParallel').classList.toggle('active', m === 'parallel');
+      updateReadouts();
+    }
+
+    function applyPreset(cfg) {
+      state.U = cfg.U; $('sU').value = cfg.U; $('vU').textContent = fmt(cfg.U, 1) + ' V';
+      state.R1 = cfg.R1; $('sR1').value = cfg.R1; $('vR1').textContent = fmt(cfg.R1, 0) + ' Ω';
+      state.R2 = cfg.R2; $('sR2').value = cfg.R2; $('vR2').textContent = fmt(cfg.R2, 0) + ' Ω';
+      state.closed = cfg.closed; $('chkClosed').checked = cfg.closed;
+      state.blown1 = cfg.blown1; $('chkBlown1').checked = cfg.blown1;
+      setMode(cfg.mode);
+    }
+
+    function updateReadouts() {
+      const res = solveCircuit(state);
+      $('oRe').textContent = isFinite(res.Re) ? fmt(res.Re, 2) + ' Ω' : '∞ (nyitott)';
+      $('oItot').textContent = fmt(res.Itot, 2) + ' A';
+      $('oI1').textContent = fmt(res.I1, 2) + ' A';
+      $('oI2').textContent = fmt(res.I2, 2) + ' A';
+      $('oP1').textContent = fmt(res.P1, 2) + ' W';
+      $('oP2').textContent = fmt(res.P2, 2) + ' W';
+    }
+
+    bindSlider('sU', 'vU', v => fmt(v, 1) + ' V', v => { state.U = v; updateReadouts(); });
+    bindSlider('sR1', 'vR1', v => fmt(v, 0) + ' Ω', v => { state.R1 = v; updateReadouts(); });
+    bindSlider('sR2', 'vR2', v => fmt(v, 0) + ' Ω', v => { state.R2 = v; updateReadouts(); });
+
+    $('modeSeries').addEventListener('click', () => setMode('series'));
+    $('modeParallel').addEventListener('click', () => setMode('parallel'));
+    $('chkClosed').addEventListener('change', e => { state.closed = e.target.checked; updateReadouts(); });
+    $('chkBlown1').addEventListener('change', e => { state.blown1 = e.target.checked; updateReadouts(); });
+
+    $('preEqual').addEventListener('click', () => applyPreset({ U: 12, R1: 6, R2: 6, mode: 'series', closed: true, blown1: false }));
+    $('preBlown').addEventListener('click', () => applyPreset({ U: 12, R1: 6, R2: 12, mode: 'series', closed: true, blown1: true }));
+    $('preParallel').addEventListener('click', () => applyPreset({ U: 12, R1: 6, R2: 12, mode: 'parallel', closed: true, blown1: false }));
+
+    function togglePlay() {
+      state.running = !state.running;
+      $('playBtn').textContent = state.running ? 'Szünet' : 'Indít';
+    }
+    function resetAll() {
+      applyPreset({ U: 12, R1: 6, R2: 12, mode: 'series', closed: true, blown1: false });
+      state.running = true;
+      $('playBtn').textContent = 'Szünet';
+    }
+
+    $('playBtn').addEventListener('click', togglePlay);
+    $('resetBtn').addEventListener('click', resetAll);
+    bindShortcuts({ onPlay: togglePlay, onReset: resetAll });
+
+    cv.addEventListener('click', (e) => {
+      const rect = cv.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const sb = state.switchBox;
+      if (Math.hypot(x - sb.x, y - sb.y) <= sb.r + 12) {
+        state.closed = !state.closed;
+        $('chkClosed').checked = state.closed;
+        updateReadouts();
+      }
+    });
+
+    function drawWireDots(ctx, pts, phase, current, color) {
+      if (current < 0.005) return;
+      const segs = [];
+      let total = 0;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const dx = pts[i + 1][0] - pts[i][0];
+        const dy = pts[i + 1][1] - pts[i][1];
+        const len = Math.hypot(dx, dy);
+        segs.push({ x1: pts[i][0], y1: pts[i][1], dx, dy, len });
+        total += len;
+      }
+      const spacing = 36;
+      const offset = ((phase % spacing) + spacing) % spacing;
+      ctx.fillStyle = color;
+      for (let d = offset; d < total; d += spacing) {
+        let acc = d;
+        for (const s of segs) {
+          if (acc <= s.len) {
+            const t = acc / s.len;
+            ctx.beginPath();
+            ctx.arc(s.x1 + s.dx * t, s.y1 + s.dy * t, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+            break;
+          }
+          acc -= s.len;
+        }
+      }
+    }
+
+    function drawBattery(ctx, x, y, U) {
+      // Top is +, bottom is -
+      ctx.save();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(x - 24, y - 16, 48, 32);
+
+      // Long + plate
+      ctx.strokeStyle = '#d55e00';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(x - 24, y - 9);
+      ctx.lineTo(x + 24, y - 9);
+      ctx.stroke();
+
+      // Short thick - plate
+      ctx.strokeStyle = '#0072b2';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(x - 13, y + 9);
+      ctx.lineTo(x + 13, y + 9);
+      ctx.stroke();
+
+      ctx.font = 'bold 16px system-ui, sans-serif';
+      ctx.fillStyle = '#d55e00';
+      ctx.textAlign = 'right';
+      ctx.fillText('+', x - 28, y - 4);
+      ctx.fillStyle = '#0072b2';
+      ctx.fillText('−', x - 28, y + 15);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.textAlign = 'right';
+      ctx.fillText('U = ' + fmt(U, 1) + ' V', x - 28, y + 36);
+      ctx.restore();
+    }
+
+    function drawSwitch(ctx, x, y, closed) {
+      state.switchBox = { x, y, r: 28 };
+      ctx.save();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(x - 26, y - 24, 52, 34);
+
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(x - 22, y);
+      if (closed) ctx.lineTo(x + 22, y);
+      else ctx.lineTo(x + 18, y - 22);
+      ctx.stroke();
+
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath(); ctx.arc(x - 22, y, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(x + 22, y, 5, 0, Math.PI * 2); ctx.fill();
+
+      ctx.font = 'bold 14px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = closed ? '#009e73' : '#d55e00';
+      ctx.fillText(closed ? 'Zárt kapcsoló' : 'Nyitott kapcsoló', x, y - 28);
+      ctx.restore();
+    }
+
+    function drawBulb(ctx, x, y, R, I, P, label, accent, blown) {
+      ctx.save();
+      const bright = blown ? 0 : Math.min(1, Math.pow(P / 24, 0.65));
+      if (bright > 0.02) {
+        const rad = 28 + bright * 46;
+        const g = ctx.createRadialGradient(x, y, 6, x, y, rad);
+        g.addColorStop(0, `rgba(253, 224, 71, ${0.45 + bright * 0.55})`);
+        g.addColorStop(0.5, `rgba(230, 159, 0, ${0.15 + bright * 0.4})`);
+        g.addColorStop(1, 'rgba(230, 159, 0, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.fillStyle = bright > 0.02 ? `rgba(254, 240, 138, ${0.25 + bright * 0.75})` : '#f8fafc';
+      ctx.strokeStyle = blown ? '#d55e00' : '#0f172a';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(x, y, 24, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Filament or broken X
+      ctx.strokeStyle = blown ? '#d55e00' : (bright > 0.05 ? '#b45309' : '#475569');
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      if (blown) {
+        ctx.moveTo(x - 12, y - 12); ctx.lineTo(x - 3, y - 3);
+        ctx.moveTo(x + 3, y + 3); ctx.lineTo(x + 12, y + 12);
+        ctx.moveTo(x + 12, y - 12); ctx.lineTo(x - 12, y + 12);
+      } else {
+        ctx.moveTo(x - 14, y);
+        ctx.lineTo(x - 7, y - 9);
+        ctx.lineTo(x, y + 9);
+        ctx.lineTo(x + 7, y - 9);
+        ctx.lineTo(x + 14, y);
+      }
+      ctx.stroke();
+
+      ctx.font = 'bold 15px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = accent;
+      ctx.fillText(label + ' (' + fmt(R, 0) + ' Ω)', x, y + 44);
+      ctx.font = '600 14px system-ui, sans-serif';
+      ctx.fillStyle = blown ? '#d55e00' : '#0f172a';
+      ctx.fillText(blown ? 'Kiégett!' : `${fmt(I, 2)} A · ${fmt(P, 1)} W`, x, y + 63);
+      ctx.restore();
+    }
+
+    function draw() {
+      const { ctx, w, h } = setupCanvas(cv);
+      ctx.clearRect(0, 0, w, h);
+
+      const res = solveCircuit(state);
+      const padX = Math.max(115, w * 0.16);
+      const xL = padX;
+      const xR = w - Math.max(70, w * 0.12);
+      const yT = Math.max(85, h * 0.22);
+      const yB = h - Math.max(95, h * 0.24);
+      const yMid = (yT + yB) / 2;
+
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 3.5;
+      ctx.lineJoin = 'round';
+
+      if (state.mode === 'series') {
+        const bx1 = xL + (xR - xL) * 0.35;
+        const bx2 = xL + (xR - xL) * 0.72;
+        const swX = xL + (xR - xL) * 0.45;
+
+        ctx.beginPath();
+        ctx.moveTo(xL, yMid);
+        ctx.lineTo(xL, yT);
+        ctx.lineTo(xR, yT);
+        ctx.lineTo(xR, yB);
+        ctx.lineTo(xL, yB);
+        ctx.lineTo(xL, yMid);
+        ctx.stroke();
+
+        // Current dots (clockwise from + top of battery)
+        drawWireDots(ctx, [
+          [xL, yMid - 12], [xL, yT], [xR, yT], [xR, yB], [xL, yB], [xL, yMid + 12]
+        ], state.phaseTot, res.Itot, '#0072b2');
+
+        drawBattery(ctx, xL, yMid, state.U);
+        drawSwitch(ctx, swX, yT, state.closed);
+        drawBulb(ctx, bx1, yB, state.R1, res.I1, res.P1, '1. izzó', '#d55e00', state.blown1);
+        drawBulb(ctx, bx2, yB, state.R2, res.I2, res.P2, '2. izzó', '#009e73', false);
+      } else {
+        const xB1 = xL + (xR - xL) * 0.56;
+        const xB2 = xR;
+        const swX = xL + (xB1 - xL) * 0.48;
+
+        // Main loop + parallel branches
+        ctx.beginPath();
+        ctx.moveTo(xL, yMid);
+        ctx.lineTo(xL, yT);
+        ctx.lineTo(xB2, yT);
+        ctx.lineTo(xB2, yB);
+        ctx.lineTo(xL, yB);
+        ctx.lineTo(xL, yMid);
+        ctx.moveTo(xB1, yT);
+        ctx.lineTo(xB1, yB);
+        ctx.stroke();
+
+        // Junction dots
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath(); ctx.arc(xB1, yT, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(xB1, yB, 5, 0, Math.PI * 2); ctx.fill();
+
+        // Dots: main branch (Itot), branch 1 (I1), branch 2 (I2)
+        drawWireDots(ctx, [[xL, yMid - 12], [xL, yT], [xB1, yT]], state.phaseTot, res.Itot, '#0072b2');
+        drawWireDots(ctx, [[xB1, yB], [xL, yB], [xL, yMid + 12]], state.phaseTot, res.Itot, '#0072b2');
+        drawWireDots(ctx, [[xB1, yT], [xB1, yB]], state.phase1, res.I1, '#d55e00');
+        drawWireDots(ctx, [[xB1, yT], [xB2, yT], [xB2, yB], [xB1, yB]], state.phase2, res.I2, '#009e73');
+
+        drawBattery(ctx, xL, yMid, state.U);
+        drawSwitch(ctx, swX, yT, state.closed);
+        drawBulb(ctx, xB1, yMid, state.R1, res.I1, res.P1, '1. izzó', '#d55e00', state.blown1);
+        drawBulb(ctx, xB2, yMid, state.R2, res.I2, res.P2, '2. izzó', '#009e73', false);
+      }
+    }
+
+    let last = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      if (state.running) {
+        const res = solveCircuit(state);
+        const k = 32; // px/s per Ampere
+        state.phaseTot += res.Itot * k * dt;
+        state.phase1 += res.I1 * k * dt;
+        state.phase2 += res.I2 * k * dt;
+      }
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    updateReadouts();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

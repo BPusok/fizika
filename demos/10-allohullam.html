@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Állóhullámok</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Állóhullámok húron</h1>
+    <div class="toolbar">
+      <button type="button" id="presetN1" class="active">Alaphang (n = 1)</button>
+      <button type="button" id="presetN2">2. felharmonikus (n = 2)</button>
+      <button type="button" id="presetN4">4. felharmonikus (n = 4)</button>
+      <button type="button" id="fsBtn">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="canvas"></canvas>
+      </div>
+      <div class="readouts">
+        <div class="stat"><span class="label">Felharmonikus (n)</span><strong id="outN" class="c-purple">–</strong></div>
+        <div class="stat"><span class="label">Hullámhossz (λ = 2L/n)</span><strong id="outLambda" class="c-blue">–</strong></div>
+        <div class="stat"><span class="label">Frekvencia (f = n·c / 2L)</span><strong id="outFreq" class="c-green">–</strong></div>
+        <div class="stat"><span class="label">Csomópontok száma</span><strong id="outNodes" class="c-orange">–</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" id="playBtn" class="primary">Szünet</button>
+        <button type="button" id="resetBtn">Újra</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <span class="c-purple">Felharmonikus száma (n)</span>
+          <span class="val" id="valN">1</span>
+        </div>
+        <input type="range" id="slN" min="1" max="7" step="1" value="1">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <span class="c-green">Hullámsebesség (c)</span>
+          <span class="val" id="valC">4,0 m/s</span>
+        </div>
+        <input type="range" id="slC" min="1" max="12" step="0.5" value="4">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <span class="c-blue">Amplitúdó (A)</span>
+          <span class="val" id="valA">6,0 cm</span>
+        </div>
+        <input type="range" id="slA" min="1" max="10" step="0.5" value="6">
+      </div>
+
+      <label class="toggle-row">
+        <input type="checkbox" id="chkComp" checked>
+        <span>Haladó komponensek mutatása</span>
+      </label>
+
+      <details>
+        <summary>Képletek</summary>
+        <div class="formulas">
+          <div><span class="c-blue">λ</span> = 2·L / <span class="c-purple">n</span> &nbsp; (L = 1,0 m)</div>
+          <div><span class="c-green">f</span> = <span class="c-purple">n</span> · c / (2·L) = c / λ</div>
+          <div>y(x, t) = A · sin(k·x) · cos(ω·t)</div>
+          <div>= (A/2)·sin(k·x − ω·t) + (A/2)·sin(k·x + ω·t)</div>
+          <div>Csomópontok: n + 1 db &nbsp;·&nbsp; Duzzadóhelyek: n db</div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>Szóköz</strong> indít/szünet · <strong>R</strong> újra · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    'use strict';
+
+    const STRING_L = 1.0; // m
+
+    function standingWaveParams(n, L, c) {
+      const lambda = (2 * L) / n;
+      const f = (n * c) / (2 * L);
+      return { lambda, f, nodes: n + 1, antinodes: n };
+    }
+
+    function waveValues(x, t, n, L, c, A) {
+      const k = (n * Math.PI) / L;
+      const w = 2 * Math.PI * ((n * c) / (2 * L));
+      const yRight = (A / 2) * Math.sin(k * x - w * t);
+      const yLeft = (A / 2) * Math.sin(k * x + w * t);
+      return { yRight, yLeft, yTotal: yRight + yLeft };
+    }
+
+    function selfTest() {
+      const L = STRING_L;
+      const c = 6.0;
+      for (let n = 1; n <= 7; n++) {
+        const p = standingWaveParams(n, L, c);
+        console.assert(Math.abs(p.lambda * p.f - c) < 1e-9, 'lambda * f must equal c', { n, p });
+        // Standing wave at node x = L / n must be 0 at any time t
+        const wv = waveValues(L / n, 0.37, n, L, c, 5.0);
+        console.assert(Math.abs(wv.yTotal) < 1e-12, 'Standing wave at node x = L/n must be 0', { n, wv });
+      }
+      // Superposition equals A*sin(kx)*cos(wt)
+      const wv2 = waveValues(0.25, 0.13, 3, L, c, 6.0);
+      const exact = 6.0 * Math.sin((3 * Math.PI / L) * 0.25) * Math.cos(2 * Math.PI * ((3 * c) / (2 * L)) * 0.13);
+      console.assert(Math.abs(wv2.yTotal - exact) < 1e-12, 'Superposition identity failed');
+    }
+    selfTest();
+
+    // --- DOM ---
+    const canvas = Phys.$('canvas');
+    const playBtn = Phys.$('playBtn');
+    const resetBtn = Phys.$('resetBtn');
+    const chkComp = Phys.$('chkComp');
+    const presetBtns = {
+      1: Phys.$('presetN1'),
+      2: Phys.$('presetN2'),
+      4: Phys.$('presetN4')
+    };
+
+    const state = {
+      n: 1,
+      c: 4.0,
+      A: 6.0,
+      showComponents: true,
+      running: true,
+      t: 0
+    };
+
+    function syncPresetButtons() {
+      Object.entries(presetBtns).forEach(([k, btn]) => btn.classList.toggle('active', Number(k) === state.n));
+    }
+
+    function updateReadouts() {
+      const p = standingWaveParams(state.n, STRING_L, state.c);
+      Phys.$('outN').textContent = `${state.n}`;
+      Phys.$('outLambda').textContent = `${Phys.fmt(p.lambda, 2)} m`;
+      Phys.$('outFreq').textContent = `${Phys.fmt(p.f, 2)} Hz`;
+      Phys.$('outNodes').textContent = `${p.nodes} db`;
+    }
+
+    function setHarmonic(n) {
+      state.n = n;
+      Phys.$('slN').value = n;
+      Phys.$('valN').textContent = String(n);
+      syncPresetButtons();
+      updateReadouts();
+    }
+
+    Phys.bindSlider('slN', 'valN', (v) => String(Math.round(v)), (v) => {
+      state.n = Math.round(v); syncPresetButtons(); updateReadouts();
+    });
+    Phys.bindSlider('slC', 'valC', (v) => `${Phys.fmt(v, 1)} m/s`, (v) => {
+      state.c = v; updateReadouts();
+    });
+    Phys.bindSlider('slA', 'valA', (v) => `${Phys.fmt(v, 1)} cm`, (v) => {
+      state.A = v; updateReadouts();
+    });
+
+    chkComp.addEventListener('change', () => { state.showComponents = chkComp.checked; });
+    presetBtns[1].addEventListener('click', () => setHarmonic(1));
+    presetBtns[2].addEventListener('click', () => setHarmonic(2));
+    presetBtns[4].addEventListener('click', () => setHarmonic(4));
+
+    function togglePlay() {
+      state.running = !state.running;
+      playBtn.textContent = state.running ? 'Szünet' : 'Indít';
+    }
+
+    function resetSim() {
+      state.t = 0;
+    }
+
+    playBtn.addEventListener('click', togglePlay);
+    resetBtn.addEventListener('click', resetSim);
+    Phys.bindShortcuts({ onPlay: togglePlay, onReset: resetSim });
+
+    function draw() {
+      const { ctx, w, h } = Phys.setupCanvas(canvas);
+      ctx.clearRect(0, 0, w, h);
+
+      const padX = 64;
+      const x0 = padX;
+      const x1 = w - padX;
+      const lenPx = Math.max(160, x1 - x0);
+      const cy = Math.floor(h * 0.52);
+      const maxAmpPx = Math.min(h * 0.34, 150);
+      const pxPerCm = maxAmpPx / 10;
+
+      // Equilibrium line
+      ctx.setLineDash([6, 6]);
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x0, cy);
+      ctx.lineTo(x1, cy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Envelope
+      ctx.setLineDash([4, 5]);
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.25)';
+      ctx.lineWidth = 1.5;
+      for (const sign of [1, -1]) {
+        ctx.beginPath();
+        for (let i = 0; i <= 200; i++) {
+          const u = i / 200;
+          const x = u * STRING_L;
+          const y = sign * state.A * Math.sin((state.n * Math.PI * x) / STRING_L);
+          const px = x0 + u * lenPx;
+          const py = cy - y * pxPerCm;
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+
+      // Traveling wave components
+      if (state.showComponents) {
+        const drawComp = (key, color) => {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          for (let i = 0; i <= 220; i++) {
+            const u = i / 220;
+            const wv = waveValues(u * STRING_L, state.t, state.n, STRING_L, state.c, state.A);
+            const px = x0 + u * lenPx;
+            const py = cy - wv[key] * pxPerCm;
+            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+        };
+        drawComp('yRight', 'rgba(0, 114, 178, 0.55)');
+        drawComp('yLeft', 'rgba(213, 94, 0, 0.55)');
+      }
+
+      // Standing wave (bold dark)
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      for (let i = 0; i <= 220; i++) {
+        const u = i / 220;
+        const wv = waveValues(u * STRING_L, state.t, state.n, STRING_L, state.c, state.A);
+        const px = x0 + u * lenPx;
+        const py = cy - wv.yTotal * pxPerCm;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      // End posts
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(x0 - 10, cy - 42, 10, 84);
+      ctx.fillRect(x1, cy - 42, 10, 84);
+
+      // Antinodes (duzzadóhely)
+      for (let k = 0; k < state.n; k++) {
+        const u = (k + 0.5) / state.n;
+        const ax = x0 + u * lenPx;
+        const envH = state.A * pxPerCm;
+        ctx.strokeStyle = 'rgba(0, 158, 115, 0.55)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(ax, cy - envH);
+        ctx.lineTo(ax, cy + envH);
+        ctx.stroke();
+
+        ctx.fillStyle = '#009e73';
+        ctx.beginPath();
+        ctx.arc(ax, cy - envH, 5, 0, Math.PI * 2);
+        ctx.arc(ax, cy + envH, 5, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (k === 0) {
+          ctx.font = 'bold 14px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('Duzzadóhely', ax, cy - envH - 12);
+        }
+      }
+
+      // Nodes (csomópont)
+      for (let k = 0; k <= state.n; k++) {
+        const u = k / state.n;
+        const nx = x0 + u * lenPx;
+        ctx.fillStyle = '#d55e00';
+        ctx.beginPath();
+        ctx.arc(nx, cy, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        if (k === 1 || (state.n === 1 && k === 0)) {
+          ctx.fillStyle = '#d55e00';
+          ctx.font = 'bold 14px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('Csomópont', nx, cy + 28);
+        }
+      }
+
+      // Legend at top
+      ctx.font = 'bold 14px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#0f172a';
+      ctx.fillText('— Állóhullám (eredő)', 20, 28);
+      if (state.showComponents) {
+        ctx.fillStyle = '#0072b2';
+        ctx.fillText('— Jobbra haladó', 195, 28);
+        ctx.fillStyle = '#d55e00';
+        ctx.fillText('— Balra haladó', 345, 28);
+      }
+
+      // Length bracket at bottom
+      const by = h - 26;
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x0, by);
+      ctx.lineTo(x1, by);
+      ctx.moveTo(x0, by - 6); ctx.lineTo(x0, by + 6);
+      ctx.moveTo(x1, by - 6); ctx.lineTo(x1, by + 6);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect((x0 + x1) / 2 - 44, by - 10, 88, 20);
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 14px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`L = ${Phys.fmt(STRING_L, 1)} m`, (x0 + x1) / 2, by + 5);
+    }
+
+    let lastTime = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      if (state.running) state.t += dt * 0.35; // gentle visual time scale
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    setHarmonic(1);
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

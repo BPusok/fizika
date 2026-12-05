@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Forgatónyomaték és egyensúly — Fizika szimulációk</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Forgatónyomaték és egyensúly</h1>
+    <div class="toolbar">
+      <button type="button" data-preset="balance">Egyensúly (2×2 = 1×4)</button>
+      <button type="button" data-preset="tilt">Billenés</button>
+      <button type="button" data-preset="multi">Több súly</button>
+      <button type="button" id="fsBtn">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv"></canvas>
+        <div class="overlay-hint">Kattints a rúd jelöléseire 1 kg-os súly hozzáadásához (jobb klikk: törlés)</div>
+      </div>
+      <div class="readouts">
+        <div class="stat"><span class="label">Bal forgatónyomaték (M_bal)</span><strong class="c-blue" id="rML">0,0 N·m</strong></div>
+        <div class="stat"><span class="label">Jobb forgatónyomaték (M_jobb)</span><strong class="c-orange" id="rMR">0,0 N·m</strong></div>
+        <div class="stat"><span class="label">Eredő nyomaték (ΔM)</span><strong class="c-purple" id="rNet">0,0 N·m</strong></div>
+        <div class="stat"><span class="label">Állapot</span><strong class="c-green" id="rState">Egyensúly!</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" id="playBtn" class="primary">Szünet</button>
+        <button type="button" id="resetBtn">Újra</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head"><span class="c-blue">Bal tömeg (m₁)</span><span class="val" id="vM1"></span></div>
+        <input type="range" id="sM1" min="0" max="10" step="1" value="2">
+      </div>
+      <div class="control">
+        <div class="control-head"><span class="c-blue">Bal erőkarrész (d₁)</span><span class="val" id="vD1"></span></div>
+        <input type="range" id="sD1" min="0.5" max="4" step="0.5" value="2">
+      </div>
+      <div class="control">
+        <div class="control-head"><span class="c-orange">Jobb tömeg (m₂)</span><span class="val" id="vM2"></span></div>
+        <input type="range" id="sM2" min="0" max="10" step="1" value="1">
+      </div>
+      <div class="control">
+        <div class="control-head"><span class="c-orange">Jobb erőkarrész (d₂)</span><span class="val" id="vD2"></span></div>
+        <input type="range" id="sD2" min="0.5" max="4" step="0.5" value="4">
+      </div>
+
+      <button type="button" id="clearExtraBtn">Kattintott súlyok törlése</button>
+
+      <details>
+        <summary>Képletek</summary>
+        <div class="formulas">
+          <div>M = F · d = m · g · d &nbsp;(N·m)</div>
+          <div>M_bal = Σ(mᵢ · g · dᵢ)</div>
+          <div>M_jobb = Σ(mⱼ · g · dⱼ)</div>
+          <div>Egyensúly: M_bal = M_jobb (ΔM = 0)</div>
+        </div>
+      </details>
+
+      <div class="shortcuts">Billentyűk: <strong>Szóköz</strong> Start/Szünet · <strong>R</strong> Újra · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő</div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    'use strict';
+
+    const G_ACC = 9.81;
+
+    function calcTorques(weights) {
+      let mLeft = 0, mRight = 0;
+      for (const w of weights) {
+        if (w.x < 0) mLeft += (-w.x) * w.m * G_ACC;
+        else if (w.x > 0) mRight += w.x * w.m * G_ACC;
+      }
+      return { mLeft, mRight, net: mRight - mLeft };
+    }
+
+    function selfTest() {
+      const bal = calcTorques([{ x: -2, m: 2 }, { x: 4, m: 1 }]);
+      console.assert(Math.abs(bal.mLeft - bal.mRight) < 1e-9, 'Balanced lever has equal torques');
+      console.assert(Math.abs(bal.net) < 1e-9, 'Balanced lever has zero net torque');
+
+      const tilt = calcTorques([{ x: -3, m: 2 }, { x: 2, m: 1 }]);
+      console.assert(tilt.mLeft > tilt.mRight && tilt.net < 0, 'Heavier left side produces negative net torque');
+    }
+    selfTest();
+
+    // --- DOM ---
+    const { $, fmt, setupCanvas, drawArrow, bindSlider, bindShortcuts } = Phys;
+    const cv = $('cv');
+    const cfg = { m1: 2, d1: 2, m2: 1, d2: 4 };
+    const MAX_ANG = 0.30; // ~17 deg
+    let extra = new Map(); // slot x (e.g. -1.5) -> kg
+    let theta = 0;
+    let omega = 0;
+    let hoverSlot = null;
+    let running = true;
+    let lastTs = 0;
+
+    function allWeights() {
+      const list = [];
+      if (cfg.m1 > 0) list.push({ x: -cfg.d1, m: cfg.m1, color: '#0072b2', main: true });
+      if (cfg.m2 > 0) list.push({ x: cfg.d2,  m: cfg.m2, color: '#d55e00', main: true });
+      for (const [x, m] of extra.entries()) {
+        if (m > 0) list.push({ x, m, color: x < 0 ? '#009e73' : '#cc79a7', main: false });
+      }
+      return list;
+    }
+
+    function reset() {
+      theta = 0;
+      omega = 0;
+      updateReadouts();
+      draw();
+    }
+
+    function togglePlay() {
+      running = !running;
+      $('playBtn').textContent = running ? 'Szünet' : 'Start';
+      if (running) lastTs = performance.now();
+    }
+
+    function updateReadouts() {
+      const t = calcTorques(allWeights());
+      $('rML').textContent = fmt(t.mLeft, 1) + ' N·m';
+      $('rMR').textContent = fmt(t.mRight, 1) + ' N·m';
+      $('rNet').textContent = fmt(t.net, 1) + ' N·m';
+      if (Math.abs(t.net) < 0.05) {
+        $('rState').textContent = 'Egyensúly!';
+        $('rState').style.color = '#009e73';
+      } else if (t.net < 0) {
+        $('rState').textContent = 'Balra billen';
+        $('rState').style.color = '#0072b2';
+      } else {
+        $('rState').textContent = 'Jobbra billen';
+        $('rState').style.color = '#d55e00';
+      }
+    }
+
+    function step(dt) {
+      const weights = allWeights();
+      const t = calcTorques(weights);
+      let I = 25;
+      for (const w of weights) I += w.m * w.x * w.x;
+      // Gentle centering restoring torque when net torque is zero so balanced beam settles flat
+      const restore = Math.abs(t.net) < 0.05 ? -45 * theta : 0;
+      const alpha = (t.net * 0.45 + restore - 18 * omega) / I;
+      omega += alpha * dt;
+      theta += omega * dt;
+      if (theta > MAX_ANG) { theta = MAX_ANG; omega = 0; }
+      if (theta < -MAX_ANG) { theta = -MAX_ANG; omega = 0; }
+    }
+
+    function geom(w, h) {
+      const pivotX = w * 0.5;
+      const pivotY = h * 0.64;
+      const meterPx = Math.min((w - 100) / 8, 95);
+      return { pivotX, pivotY, meterPx };
+    }
+
+    function slotFromEvent(e) {
+      const rect = cv.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const { pivotX, pivotY, meterPx } = geom(rect.width, rect.height);
+      const dx = mx - pivotX;
+      const dy = my - pivotY;
+      // Rotate into beam frame
+      const bx = dx * Math.cos(-theta) - dy * Math.sin(-theta);
+      const by = dx * Math.sin(-theta) + dy * Math.cos(-theta);
+      if (Math.abs(by) > 48) return null;
+      const slot = Math.round((bx / meterPx) * 2) / 2;
+      if (slot === 0 || Math.abs(slot) > 4) return null;
+      return slot;
+    }
+
+    function draw() {
+      const { ctx, w, h } = setupCanvas(cv);
+      ctx.clearRect(0, 0, w, h);
+
+      const { pivotX, pivotY, meterPx } = geom(w, h);
+      const groundY = pivotY + 86;
+
+      // Ground
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(24, groundY);
+      ctx.lineTo(w - 24, groundY);
+      ctx.stroke();
+
+      // Fulcrum triangle
+      ctx.fillStyle = '#334155';
+      ctx.beginPath();
+      ctx.moveTo(pivotX, pivotY);
+      ctx.lineTo(pivotX - 30, groundY);
+      ctx.lineTo(pivotX + 30, groundY);
+      ctx.closePath();
+      ctx.fill();
+
+      // Beam in rotated frame
+      ctx.save();
+      ctx.translate(pivotX, pivotY);
+      ctx.rotate(theta);
+
+      const halfLen = 4.2 * meterPx;
+      ctx.fillStyle = '#cbd5e1';
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(-halfLen, -9, halfLen * 2, 18, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // Slot ticks (-4 to +4 every 0.5 m)
+      ctx.font = 'bold 13px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      for (let s = -4; s <= 4; s += 0.5) {
+        const sx = s * meterPx;
+        const major = Number.isInteger(s);
+        ctx.strokeStyle = hoverSlot === s ? '#d55e00' : '#475569';
+        ctx.lineWidth = major ? 2 : 1.2;
+        ctx.beginPath();
+        ctx.moveTo(sx, -9);
+        ctx.lineTo(sx, major ? 9 : 4);
+        ctx.stroke();
+        if (major && s !== 0) {
+          ctx.fillStyle = '#475569';
+          ctx.fillText(Math.abs(s) + ' m', sx, 26);
+        }
+        if (hoverSlot === s && s !== 0) {
+          ctx.fillStyle = 'rgba(213, 94, 0, 0.25)';
+          ctx.beginPath();
+          ctx.arc(sx, 0, 11, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Draw weights stacked per slot
+      const bySlot = new Map();
+      for (const wt of allWeights()) {
+        if (!bySlot.has(wt.x)) bySlot.set(wt.x, []);
+        bySlot.get(wt.x).push(wt);
+      }
+      for (const [sxVal, items] of bySlot.entries()) {
+        const sx = sxVal * meterPx;
+        let yTop = -9;
+        for (const wt of items) {
+          const bh = 22 + wt.m * 4.5;
+          const bw = 36 + Math.min(18, wt.m * 1.8);
+          ctx.fillStyle = wt.color;
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(sx - bw / 2, yTop - bh, bw, bh, 5);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 14px system-ui, sans-serif';
+          ctx.fillText(wt.m + ' kg', sx, yTop - bh / 2 + 5);
+          yTop -= bh + 2;
+        }
+      }
+      ctx.restore();
+
+      // Downward force arrows in world coordinates
+      const t = calcTorques(allWeights());
+      for (const wt of allWeights()) {
+        const wx = pivotX + wt.x * meterPx * Math.cos(theta);
+        const wy = pivotY + wt.x * meterPx * Math.sin(theta) + 12;
+        const len = Math.min(95, 18 + wt.m * 8);
+        drawArrow(ctx, wx, wy, wx, wy + len, wt.color, fmt(wt.m * G_ACC, 0) + ' N', 2.5);
+      }
+
+      // Pivot pin
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(pivotX, pivotY, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Torque labels near fulcrum
+      ctx.font = 'bold 15px system-ui, sans-serif';
+      ctx.fillStyle = '#0072b2';
+      ctx.textAlign = 'right';
+      ctx.fillText(`↺ M_bal = ${fmt(t.mLeft, 1)} N·m`, pivotX - 40, pivotY + 62);
+      ctx.fillStyle = '#d55e00';
+      ctx.textAlign = 'left';
+      ctx.fillText(`↻ M_jobb = ${fmt(t.mRight, 1)} N·m`, pivotX + 40, pivotY + 62);
+    }
+
+    function loop(ts) {
+      if (running) {
+        if (!lastTs) lastTs = ts;
+        const dt = Math.min(0.03, (ts - lastTs) / 1000);
+        lastTs = ts;
+        step(dt);
+        draw();
+      } else {
+        lastTs = ts;
+      }
+      requestAnimationFrame(loop);
+    }
+
+    cv.addEventListener('mousemove', (e) => {
+      hoverSlot = slotFromEvent(e);
+      cv.style.cursor = hoverSlot !== null ? 'pointer' : 'default';
+    });
+    cv.addEventListener('mouseleave', () => { hoverSlot = null; });
+    cv.addEventListener('click', (e) => {
+      const slot = slotFromEvent(e);
+      if (slot === null) return;
+      const cur = extra.get(slot) || 0;
+      if (e.shiftKey) {
+        if (cur > 1) extra.set(slot, cur - 1);
+        else extra.delete(slot);
+      } else {
+        extra.set(slot, cur >= 5 ? 0 : cur + 1);
+        if (extra.get(slot) === 0) extra.delete(slot);
+      }
+      updateReadouts();
+      draw();
+    });
+    cv.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      const slot = slotFromEvent(e);
+      if (slot !== null && extra.has(slot)) {
+        extra.delete(slot);
+        updateReadouts();
+        draw();
+      }
+    });
+
+    const sM1 = bindSlider('sM1', 'vM1', (v) => v + ' kg', (v) => { cfg.m1 = v; updateReadouts(); });
+    const sD1 = bindSlider('sD1', 'vD1', (v) => fmt(v, 1) + ' m', (v) => { cfg.d1 = v; updateReadouts(); });
+    const sM2 = bindSlider('sM2', 'vM2', (v) => v + ' kg', (v) => { cfg.m2 = v; updateReadouts(); });
+    const sD2 = bindSlider('sD2', 'vD2', (v) => fmt(v, 1) + ' m', (v) => { cfg.d2 = v; updateReadouts(); });
+
+    $('clearExtraBtn').addEventListener('click', () => {
+      extra.clear();
+      updateReadouts();
+      draw();
+    });
+
+    const presets = {
+      balance: { m1: 2, d1: 2,   m2: 1, d2: 4, extra: [] },
+      tilt:    { m1: 3, d1: 2.5, m2: 2, d2: 2, extra: [] },
+      multi:   { m1: 2, d1: 3,   m2: 3, d2: 2, extra: [[-1, 2], [2, 1]] }
+    };
+    document.querySelectorAll('[data-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const p = presets[btn.dataset.preset];
+        cfg.m1 = p.m1; cfg.d1 = p.d1; cfg.m2 = p.m2; cfg.d2 = p.d2;
+        sM1.value = p.m1; $('vM1').textContent = p.m1 + ' kg';
+        sD1.value = p.d1; $('vD1').textContent = fmt(p.d1, 1) + ' m';
+        sM2.value = p.m2; $('vM2').textContent = p.m2 + ' kg';
+        sD2.value = p.d2; $('vD2').textContent = fmt(p.d2, 1) + ' m';
+        extra = new Map(p.extra);
+        reset();
+      });
+    });
+
+    $('playBtn').addEventListener('click', togglePlay);
+    $('resetBtn').addEventListener('click', reset);
+    bindShortcuts({ onPlay: togglePlay, onReset: reset });
+    window.addEventListener('resize', draw);
+
+    reset();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

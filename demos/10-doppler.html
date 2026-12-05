@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Doppler-effektus</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Doppler-effektus</h1>
+    <div class="toolbar">
+      <button type="button" id="presetStill">Álló forrás</button>
+      <button type="button" id="presetAmb" class="active">Mentőautó (34 m/s)</button>
+      <button type="button" id="presetMach1">Hangsebesség (Mach 1)</button>
+      <button type="button" id="presetSuper">Szuperszonikus (Mach 1,3)</button>
+      <button type="button" id="fsBtn">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="canvas"></canvas>
+      </div>
+      <div class="readouts">
+        <div class="stat"><span class="label">Mach-szám (v_f / c)</span><strong id="outMach" class="c-purple">–</strong></div>
+        <div class="stat"><span class="label">Közeledő frekvencia (f_előtt)</span><strong id="outAhead" class="c-orange">–</strong></div>
+        <div class="stat"><span class="label">Távolodó frekvencia (f_mögött)</span><strong id="outBehind" class="c-blue">–</strong></div>
+        <div class="stat"><span class="label">Hangsebesség (c)</span><strong class="c-green">340 m/s</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" id="playBtn" class="primary">Szünet</button>
+        <button type="button" id="resetBtn">Újra</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <span class="c-orange">Forrás sebessége (v_f)</span>
+          <span class="val" id="valVf">34 m/s</span>
+        </div>
+        <input type="range" id="slVf" min="0" max="450" step="2" value="34">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <span class="c-blue">Forrás frekvenciája (f₀)</span>
+          <span class="val" id="valF0">500 Hz</span>
+        </div>
+        <input type="range" id="slF0" min="200" max="1000" step="10" value="500">
+      </div>
+
+      <details>
+        <summary>Képletek</summary>
+        <div class="formulas">
+          <div><span class="c-orange">f_előtt</span> = f₀ · c / (c − v_f) &nbsp; (v_f &lt; c)</div>
+          <div><span class="c-blue">f_mögött</span> = f₀ · c / (c + v_f)</div>
+          <div><span class="c-purple">Ma</span> = v_f / c, &nbsp; c = 340 m/s</div>
+          <div>Mach-kúp: sin(α) = c / v_f &nbsp; (v_f &gt; c)</div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>Szóköz</strong> indít/szünet · <strong>R</strong> újra · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    'use strict';
+
+    const C_SOUND = 340;
+
+    function dopplerFrequencies(f0, vf, c = C_SOUND) {
+      const mach = vf / c;
+      const fAhead = vf < c ? (f0 * c) / (c - vf) : Infinity;
+      const fBehind = (f0 * c) / (c + vf);
+      const machAngleDeg = vf > c ? (Math.asin(c / vf) * 180) / Math.PI : null;
+      return { mach, fAhead, fBehind, machAngleDeg };
+    }
+
+    function selfTest() {
+      const r1 = dopplerFrequencies(500, 34, 340);
+      console.assert(Math.abs(r1.fAhead - (500 * 340) / (340 - 34)) < 1e-9, 'f_előtt formula mismatch');
+      console.assert(Math.abs(r1.fBehind - (500 * 340) / (340 + 34)) < 1e-9, 'f_mögött formula mismatch');
+      console.assert(r1.fAhead > 500 && r1.fBehind < 500, 'Approaching must be higher, receding lower');
+
+      const r0 = dopplerFrequencies(440, 0, 340);
+      console.assert(Math.abs(r0.fAhead - 440) < 1e-9 && Math.abs(r0.fBehind - 440) < 1e-9, 'Stationary source must equal f0');
+
+      const rSup = dopplerFrequencies(500, 442, 340);
+      console.assert(rSup.fAhead === Infinity && rSup.machAngleDeg !== null, 'Supersonic must produce Mach cone');
+      console.assert(Math.abs(Math.sin((rSup.machAngleDeg * Math.PI) / 180) - 340 / 442) < 1e-9, 'Mach angle sin(a)=c/vf failed');
+    }
+    selfTest();
+
+    // --- DOM ---
+    const canvas = Phys.$('canvas');
+    const playBtn = Phys.$('playBtn');
+    const resetBtn = Phys.$('resetBtn');
+    const presetBtns = {
+      still: Phys.$('presetStill'),
+      amb: Phys.$('presetAmb'),
+      mach1: Phys.$('presetMach1'),
+      super: Phys.$('presetSuper')
+    };
+
+    const state = {
+      vf: 34,
+      f0: 500,
+      running: true,
+      srcX: 160,
+      emitTimer: 0,
+      waves: []
+    };
+
+    const WAVE_PX_SPEED = 110; // px/s representing c = 340 m/s
+
+    function clearActivePresets() {
+      Object.values(presetBtns).forEach((b) => b.classList.remove('active'));
+    }
+
+    function resetSim() {
+      const rect = canvas.getBoundingClientRect();
+      const w = Math.max(400, rect.width || 700);
+      state.srcX = state.vf === 0 ? w * 0.42 : w * 0.14;
+      state.emitTimer = 0;
+      state.waves = [{ x: state.srcX, r: 0 }];
+      updateReadouts();
+    }
+
+    function applyPreset(name) {
+      clearActivePresets();
+      presetBtns[name].classList.add('active');
+      if (name === 'still') state.vf = 0;
+      else if (name === 'amb') state.vf = 34;
+      else if (name === 'mach1') state.vf = 340;
+      else if (name === 'super') state.vf = 442;
+      Phys.$('slVf').value = state.vf;
+      Phys.$('valVf').textContent = `${Phys.fmt(state.vf, 0)} m/s`;
+      resetSim();
+    }
+
+    function updateReadouts() {
+      const { mach, fAhead, fBehind, machAngleDeg } = dopplerFrequencies(state.f0, state.vf, C_SOUND);
+      Phys.$('outMach').textContent = `${Phys.fmt(mach, 2)} Ma`;
+      Phys.$('outAhead').textContent = Number.isFinite(fAhead)
+        ? `${Phys.fmt(fAhead, 0)} Hz`
+        : (machAngleDeg ? `Mach-kúp (${Phys.fmt(machAngleDeg, 1)}°)` : 'Lökéshullám!');
+      Phys.$('outBehind').textContent = `${Phys.fmt(fBehind, 0)} Hz`;
+    }
+
+    Phys.bindSlider('slVf', 'valVf', (v) => `${Phys.fmt(v, 0)} m/s`, (v) => {
+      state.vf = v; clearActivePresets(); updateReadouts();
+    });
+    Phys.bindSlider('slF0', 'valF0', (v) => `${Phys.fmt(v, 0)} Hz`, (v) => {
+      state.f0 = v; updateReadouts();
+    });
+
+    presetBtns.still.addEventListener('click', () => applyPreset('still'));
+    presetBtns.amb.addEventListener('click', () => applyPreset('amb'));
+    presetBtns.mach1.addEventListener('click', () => applyPreset('mach1'));
+    presetBtns.super.addEventListener('click', () => applyPreset('super'));
+
+    function togglePlay() {
+      state.running = !state.running;
+      playBtn.textContent = state.running ? 'Szünet' : 'Indít';
+    }
+
+    playBtn.addEventListener('click', togglePlay);
+    resetBtn.addEventListener('click', resetSim);
+    Phys.bindShortcuts({ onPlay: togglePlay, onReset: resetSim });
+
+    function step(dt, w) {
+      const vPx = (state.vf / C_SOUND) * WAVE_PX_SPEED;
+      state.srcX += vPx * dt;
+      if (state.srcX > w + 60) {
+        state.srcX = 50;
+        state.waves = [];
+      }
+
+      // Visual emission period inversely proportional to f0
+      const emitPeriod = Math.max(0.11, 140 / state.f0);
+      state.emitTimer += dt;
+      while (state.emitTimer >= emitPeriod) {
+        state.emitTimer -= emitPeriod;
+        state.waves.push({ x: state.srcX, r: 0 });
+      }
+
+      const maxR = Math.max(w, 900);
+      for (const wv of state.waves) wv.r += WAVE_PX_SPEED * dt;
+      state.waves = state.waves.filter((wv) => wv.r < maxR);
+    }
+
+    function draw() {
+      const { ctx, w, h } = Phys.setupCanvas(canvas);
+      ctx.clearRect(0, 0, w, h);
+
+      const cy = Math.floor(h * 0.52);
+      const listenerX = Math.floor(w * 0.80);
+
+      // Subtle motion axis
+      ctx.setLineDash([6, 6]);
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(20, cy);
+      ctx.lineTo(w - 20, cy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Wavefronts
+      for (const wv of state.waves) {
+        const alpha = Math.max(0.08, 1 - wv.r / (w * 0.85));
+        ctx.strokeStyle = `rgba(0, 114, 178, ${alpha.toFixed(2)})`;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(wv.x, cy, wv.r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Mach cone when supersonic
+      if (state.vf > C_SOUND) {
+        const alpha = Math.asin(C_SOUND / state.vf);
+        const coneLen = Math.min(w, 600);
+        const dx = -Math.cos(alpha) * coneLen;
+        const dy = Math.sin(alpha) * coneLen;
+        ctx.strokeStyle = '#d55e00';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(state.srcX + dx, cy - dy);
+        ctx.lineTo(state.srcX, cy);
+        ctx.lineTo(state.srcX + dx, cy + dy);
+        ctx.stroke();
+
+        ctx.fillStyle = '#d55e00';
+        ctx.font = 'bold 15px system-ui, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(`Mach-kúp (α = ${Phys.fmt((alpha * 180) / Math.PI, 1)}°)`, state.srcX - 18, cy - 22);
+      }
+
+      // Stationary listener
+      ctx.fillStyle = '#009e73';
+      ctx.beginPath();
+      ctx.arc(listenerX, cy, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.fillStyle = '#009e73';
+      ctx.font = 'bold 15px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Megfigyelő', listenerX, cy + 32);
+
+      // Sound source
+      ctx.fillStyle = '#d55e00';
+      ctx.beginPath();
+      ctx.arc(state.srcX, cy, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 15px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Hangforrás', state.srcX, cy - 20);
+
+      if (state.vf > 0) {
+        const arrowLen = Math.min(90, 22 + (state.vf / 450) * 70);
+        Phys.drawArrow(ctx, state.srcX + 14, cy, state.srcX + 14 + arrowLen, cy, '#d55e00', `v = ${Phys.fmt(state.vf, 0)} m/s`, 3);
+      }
+
+      // Top explanatory caption
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 16px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      const statusText = state.vf === 0
+        ? 'Álló forrás: minden irányban azonos hullámhossz (λ)'
+        : state.vf < C_SOUND
+          ? 'Elöl sűrűsödő hullámfrontok (kisebb λ, magasabb hang) · Hátul ritkuló hullámfrontok'
+          : state.vf === C_SOUND
+            ? 'Hangsebesség (Mach 1): a hullámfrontok a forrás előtt feltorlódnak (hangrobbanás)'
+            : 'Szuperszonikus mozgás: a forrás megelőzi a hanghullámokat — Mach-kúp alakul ki';
+      ctx.fillText(statusText, 18, 30);
+    }
+
+    let lastTime = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      const w = Math.max(400, canvas.getBoundingClientRect().width || 700);
+      if (state.running) step(dt, w);
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    applyPreset('amb');
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Lorentz-erő mágneses térben — Fizika</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Lorentz-erő mágneses térben</h1>
+    <div class="toolbar">
+      <button type="button" id="preElectron">Elektron (q=−1, m=1)</button>
+      <button type="button" id="preProton">Proton (q=+1, m=4)</button>
+      <button type="button" id="preFlipB">Ellentétes B tér</button>
+      <button type="button" id="fsBtn">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv"></canvas>
+      </div>
+      <div class="readouts">
+        <div class="stat"><span class="label">Pályasugár (r)</span><strong id="oR" class="c-blue">—</strong></div>
+        <div class="stat"><span class="label">Keringési idő (T)</span><strong id="oT">—</strong></div>
+        <div class="stat"><span class="label">Lorentz-erő (|F_L|)</span><strong id="oFL" class="c-orange">—</strong></div>
+        <div class="stat"><span class="label">Sebesség (|v|)</span><strong id="oV" class="c-green">—</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" id="playBtn" class="primary">Szünet</button>
+        <button type="button" id="resetBtn">Alaphelyzet</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head"><span class="c-green">Sebesség (v₀)</span><span class="val" id="vV"></span></div>
+        <input type="range" id="sV" min="1" max="10" step="0.5" value="5">
+      </div>
+      <div class="control">
+        <div class="control-head"><span>Mágneses indukció (B)</span><span class="val" id="vB"></span></div>
+        <input type="range" id="sB" min="-2" max="2" step="0.1" value="1">
+      </div>
+      <div class="control">
+        <div class="control-head"><span class="c-orange">Töltés (q)</span><span class="val" id="vQ"></span></div>
+        <input type="range" id="sQ" min="-2" max="2" step="0.5" value="-1">
+      </div>
+      <div class="control">
+        <div class="control-head"><span>Tömeg (m)</span><span class="val" id="vM"></span></div>
+        <input type="range" id="sM" min="1" max="10" step="0.5" value="1">
+      </div>
+
+      <details>
+        <summary>Képletek</summary>
+        <div class="formulas">
+          <div>Lorentz-erő: <strong>F_L = q · (v × B)</strong>, &nbsp;|F_L| = |q| · v · |B|</div>
+          <div>Pályasugár: <strong>r = m · v / (|q| · |B|)</strong></div>
+          <div>Keringési idő: <strong>T = 2π · m / (|q| · |B|)</strong></div>
+          <div>⊗ = B a képernyőbe befelé, &nbsp;⊙ = B a képernyőből kifelé</div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>Szóköz</strong> indít/szünet · <strong>R</strong> alaphelyzet · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    'use strict';
+
+    // Right-handed screen coords: +x right, +y down, +z into screen (⊗).
+    // F = q * (v x B) with B = (0, 0, Bz) => ax = (q*B/m)*vy, ay = -(q*B/m)*vx
+    function lorentzDeriv(s, q, m, B) {
+      const k = (q * B) / m;
+      return { dx: s.vx, dy: s.vy, dvx: k * s.vy, dvy: -k * s.vx };
+    }
+
+    function stepRK4(s, dt, q, m, B) {
+      const k1 = lorentzDeriv(s, q, m, B);
+      const s2 = { x: s.x + 0.5 * dt * k1.dx, y: s.y + 0.5 * dt * k1.dy, vx: s.vx + 0.5 * dt * k1.dvx, vy: s.vy + 0.5 * dt * k1.dvy };
+      const k2 = lorentzDeriv(s2, q, m, B);
+      const s3 = { x: s.x + 0.5 * dt * k2.dx, y: s.y + 0.5 * dt * k2.dy, vx: s.vx + 0.5 * dt * k2.dvx, vy: s.vy + 0.5 * dt * k2.dvy };
+      const k3 = lorentzDeriv(s3, q, m, B);
+      const s4 = { x: s.x + dt * k3.dx, y: s.y + dt * k3.dy, vx: s.vx + dt * k3.dvx, vy: s.vy + dt * k3.dvy };
+      const k4 = lorentzDeriv(s4, q, m, B);
+      return {
+        x: s.x + (dt / 6) * (k1.dx + 2 * k2.dx + 2 * k3.dx + k4.dx),
+        y: s.y + (dt / 6) * (k1.dy + 2 * k2.dy + 2 * k3.dy + k4.dy),
+        vx: s.vx + (dt / 6) * (k1.dvx + 2 * k2.dvx + 2 * k3.dvx + k4.dvx),
+        vy: s.vy + (dt / 6) * (k1.dvy + 2 * k2.dvy + 2 * k3.dvy + k4.dvy)
+      };
+    }
+
+    function cyclotronParams(v, q, m, B) {
+      const qb = Math.abs(q * B);
+      if (qb < 1e-9) return { r: Infinity, T: Infinity, FL: 0 };
+      return { r: (m * v) / qb, T: (2 * Math.PI * m) / qb, FL: qb * v };
+    }
+
+    function selfTest() {
+      const eps = 1e-9;
+      const c = cyclotronParams(6, 2, 3, 1.5);
+      console.assert(Math.abs(c.r - 6) < eps, 'Cyclotron radius r = mv/(|q|B)');
+      console.assert(Math.abs(c.FL - 18) < eps, 'Lorentz force |FL| = |q|vB');
+
+      let st = { x: 0, y: 0, vx: 5, vy: 0 };
+      const v0 = Math.hypot(st.vx, st.vy);
+      for (let i = 0; i < 500; i++) st = stepRK4(st, 0.01, -1, 1, 1.5);
+      const v1 = Math.hypot(st.vx, st.vy);
+      console.assert(Math.abs(v1 - v0) / v0 < 0.001, 'RK4 preserves |v| within 0.1% over 500 steps');
+    }
+    selfTest();
+    // --- DOM ---
+
+    const { $, fmt, setupCanvas, drawArrow, bindSlider, bindShortcuts } = Phys;
+    const cv = $('cv');
+
+    const cfg = { v0: 5, B: 1.0, q: -1, m: 1, running: true };
+    let particle = { x: 0, y: 0, vx: 5, vy: 0 };
+    let trail = [];
+
+    function resetParticle() {
+      // Place particle so circular orbit stays nicely centered on screen
+      const p = cyclotronParams(cfg.v0, cfg.q, cfg.m, cfg.B);
+      const dir = Math.sign(cfg.q * cfg.B); // +1 curves up (-y), -1 curves down (+y)
+      const rClamp = isFinite(p.r) ? Math.min(p.r, 5.5) : 0;
+      particle = { x: isFinite(p.r) ? 0 : -6, y: dir * rClamp, vx: cfg.v0, vy: 0 };
+      trail = [{ x: particle.x, y: particle.y }];
+      updateReadouts();
+    }
+
+    function updateReadouts() {
+      const v = Math.hypot(particle.vx, particle.vy);
+      const p = cyclotronParams(v, cfg.q, cfg.m, cfg.B);
+      $('oR').textContent = isFinite(p.r) ? fmt(p.r, 2) + ' m' : '∞ (egyenes)';
+      $('oT').textContent = isFinite(p.T) ? fmt(p.T, 2) + ' s' : '∞';
+      $('oFL').textContent = fmt(p.FL, 2) + ' N';
+      $('oV').textContent = fmt(v, 2) + ' m/s';
+    }
+
+    function formatB(v) {
+      if (Math.abs(v) < 1e-6) return '0,0 T';
+      return (v > 0 ? '+' : '') + fmt(v, 1) + ' T ' + (v > 0 ? '(⊗)' : '(⊙)');
+    }
+
+    function syncSliders() {
+      $('sV').value = cfg.v0; $('vV').textContent = fmt(cfg.v0, 1) + ' m/s';
+      $('sB').value = cfg.B; $('vB').textContent = formatB(cfg.B);
+      $('sQ').value = cfg.q; $('vQ').textContent = (cfg.q > 0 ? '+' : '') + fmt(cfg.q, 1) + ' C';
+      $('sM').value = cfg.m; $('vM').textContent = fmt(cfg.m, 1) + ' kg';
+    }
+
+    bindSlider('sV', 'vV', v => fmt(v, 1) + ' m/s', v => { cfg.v0 = v; resetParticle(); });
+    bindSlider('sB', 'vB', formatB, v => { cfg.B = v; updateReadouts(); });
+    bindSlider('sQ', 'vQ', v => (v > 0 ? '+' : '') + fmt(v, 1) + ' C', v => { cfg.q = v; resetParticle(); });
+    bindSlider('sM', 'vM', v => fmt(v, 1) + ' kg', v => { cfg.m = v; resetParticle(); });
+
+    $('preElectron').addEventListener('click', () => { Object.assign(cfg, { v0: 5, B: 1.0, q: -1, m: 1 }); syncSliders(); resetParticle(); });
+    $('preProton').addEventListener('click', () => { Object.assign(cfg, { v0: 4, B: 1.0, q: 1, m: 4 }); syncSliders(); resetParticle(); });
+    $('preFlipB').addEventListener('click', () => { cfg.B = -cfg.B || -1; syncSliders(); updateReadouts(); });
+
+    function togglePlay() {
+      cfg.running = !cfg.running;
+      $('playBtn').textContent = cfg.running ? 'Szünet' : 'Indít';
+    }
+    function resetAll() {
+      cfg.running = true;
+      $('playBtn').textContent = 'Szünet';
+      resetParticle();
+    }
+
+    $('playBtn').addEventListener('click', togglePlay);
+    $('resetBtn').addEventListener('click', resetAll);
+    bindShortcuts({ onPlay: togglePlay, onReset: resetAll });
+
+    function drawBField(ctx, w, h, B) {
+      if (Math.abs(B) < 0.05) return;
+      const step = Math.max(46, 82 - Math.abs(B) * 16);
+      const into = B > 0;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(100, 116, 139, 0.35)';
+      ctx.fillStyle = 'rgba(100, 116, 139, 0.45)';
+      ctx.lineWidth = 1.6;
+      for (let x = step / 2; x < w; x += step) {
+        for (let y = step / 2; y < h; y += step) {
+          ctx.beginPath();
+          ctx.arc(x, y, 8, 0, Math.PI * 2);
+          ctx.stroke();
+          if (into) {
+            ctx.beginPath();
+            ctx.moveTo(x - 4.5, y - 4.5); ctx.lineTo(x + 4.5, y + 4.5);
+            ctx.moveTo(x + 4.5, y - 4.5); ctx.lineTo(x - 4.5, y + 4.5);
+            ctx.stroke();
+          } else {
+            ctx.beginPath();
+            ctx.arc(x, y, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+      ctx.restore();
+    }
+
+    function draw() {
+      const { ctx, w, h } = setupCanvas(cv);
+      ctx.clearRect(0, 0, w, h);
+
+      drawBField(ctx, w, h, cfg.B);
+
+      const cx = w / 2, cy = h / 2;
+      const pxPerM = Math.min(w, h) / 22;
+      const toS = (x, y) => ({ sx: cx + x * pxPerM, sy: cy + y * pxPerM });
+
+      // Trail
+      if (trail.length > 1) {
+        ctx.save();
+        ctx.strokeStyle = '#0072b2';
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        const p0 = toS(trail[0].x, trail[0].y);
+        ctx.moveTo(p0.sx, p0.sy);
+        for (let i = 1; i < trail.length; i++) {
+          const pi = toS(trail[i].x, trail[i].y);
+          ctx.lineTo(pi.sx, pi.sy);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      const ps = toS(particle.x, particle.y);
+
+      // Velocity vector v
+      const vScale = 9;
+      drawArrow(ctx, ps.sx, ps.sy, ps.sx + particle.vx * vScale, ps.sy + particle.vy * vScale, '#009e73', 'v', 3);
+
+      // Lorentz force vector F_L
+      const d = lorentzDeriv(particle, cfg.q, cfg.m, cfg.B);
+      const fx = d.dvx * cfg.m;
+      const fy = d.dvy * cfg.m;
+      const fMag = Math.hypot(fx, fy);
+      if (fMag > 0.05) {
+        const fLen = Math.min(85, 22 + fMag * 4);
+        drawArrow(ctx, ps.sx, ps.sy, ps.sx + (fx / fMag) * fLen, ps.sy + (fy / fMag) * fLen, '#d55e00', 'F_L', 3);
+      }
+
+      // Particle body
+      ctx.save();
+      ctx.fillStyle = cfg.q > 0 ? '#d55e00' : (cfg.q < 0 ? '#0072b2' : '#475569');
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(ps.sx, ps.sy, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 15px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(cfg.q > 0 ? '+' : (cfg.q < 0 ? '−' : '0'), ps.sx, ps.sy + 1);
+      ctx.restore();
+
+      // Top-right B-field badge
+      ctx.save();
+      ctx.font = 'bold 15px system-ui, sans-serif';
+      ctx.fillStyle = '#0f172a';
+      ctx.textAlign = 'right';
+      const bText = Math.abs(cfg.B) < 0.05
+        ? 'B = 0,0 T (nincs mágneses tér)'
+        : `B = ${fmt(Math.abs(cfg.B), 1)} T (${cfg.B > 0 ? '⊗ befelé' : '⊙ kifelé'})`;
+      ctx.fillText(bText, w - 16, 28);
+      ctx.restore();
+    }
+
+    let last = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.04, (now - last) / 1000);
+      last = now;
+      if (cfg.running) {
+        const sub = 4;
+        const hdt = dt / sub;
+        for (let i = 0; i < sub; i++) {
+          particle = stepRK4(particle, hdt, cfg.q, cfg.m, cfg.B);
+        }
+        // Wrap around if particle escapes far off-screen in straight line
+        if (Math.abs(particle.x) > 18 || Math.abs(particle.y) > 14) {
+          resetParticle();
+        } else {
+          trail.push({ x: particle.x, y: particle.y });
+          if (trail.length > 500) trail.shift();
+        }
+        updateReadouts();
+      }
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    syncSliders();
+    resetParticle();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

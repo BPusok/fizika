@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Speciális relativitáselmélet (fényóra) – Fizika demók</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Speciális relativitáselmélet (fényóra)</h1>
+    <div class="toolbar">
+      <button type="button" id="pre0">Hétköznapi (0,0 c)</button>
+      <button type="button" id="pre06">Gyors (0,6 c)</button>
+      <button type="button" id="pre0866">Extrém (0,866 c)</button>
+      <button type="button" id="pre098">LHC-közeli (0,98 c)</button>
+      <button type="button" id="fsBtn">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv"></canvas>
+      </div>
+      <div class="readouts">
+        <div class="stat"><span class="label">Lorentz-faktor γ</span><strong id="outGamma">–</strong></div>
+        <div class="stat"><span class="label">Földi idő t_föld</span><strong id="outTEarth">–</strong></div>
+        <div class="stat"><span class="label">Űrhajó idő t_űrhajó</span><strong id="outTShip">–</strong></div>
+        <div class="stat"><span class="label">Hosszkontrakció L / L₀</span><strong id="outL">–</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" class="primary" id="playBtn">Szünet</button>
+        <button type="button" id="resetBtn">Nullázás</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head"><span>Sebesség v / c</span><span class="val" id="vBeta"></span></div>
+        <input type="range" id="sBeta" min="0" max="0.98" step="0.01" value="0.60">
+      </div>
+
+      <details>
+        <summary>Képletek</summary>
+        <div class="formulas">
+          <div>Lorentz-faktor: <strong>γ = 1 / √(1 − v²/c²)</strong></div>
+          <div>Idődilatáció: <strong>Δt_föld = γ · Δt_űrhajó</strong></div>
+          <div>Hosszkontrakció: <strong>L = L₀ / γ</strong></div>
+          <div>A fény sebessége mindkét órában <strong>c</strong> — az átlós út hosszabb, ezért lassabban ketyeg a mozgó óra!</div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>Szóköz</strong> indít/szünet · <strong>R</strong> nullázás · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    'use strict';
+
+    // --- Pure physics ---
+    function lorentzGamma(beta) {
+      return 1 / Math.sqrt(1 - beta * beta);
+    }
+
+    function properTime(tEarth, beta) {
+      return tEarth / lorentzGamma(beta);
+    }
+
+    function contractedLengthRatio(beta) {
+      return 1 / lorentzGamma(beta);
+    }
+
+    function selfTest() {
+      console.assert(Math.abs(lorentzGamma(0) - 1) < 1e-9, 'γ(0) must be 1');
+      console.assert(Math.abs(lorentzGamma(0.6) - 1.25) < 1e-9, 'γ(0.6) must be 1.25');
+      console.assert(Math.abs(lorentzGamma(0.86602540378) - 2) < 1e-6, 'γ(0.8660254) must be ~2');
+      console.assert(Math.abs(contractedLengthRatio(0.6) - 0.8) < 1e-9, 'L/L₀(0.6) must be 0.8');
+    }
+    selfTest();
+
+    // --- DOM ---
+    const { $, fmt, setupCanvas, bindSlider, bindShortcuts } = Phys;
+    const cv = $('cv');
+    const state = { beta: 0.60, tEarth: 0, tShip: 0, shipXFrac: 0.08, trail: [], playing: true };
+
+    function updateReadouts() {
+      const g = lorentzGamma(state.beta);
+      $('outGamma').textContent = fmt(g, 2);
+      $('outTEarth').textContent = fmt(state.tEarth, 2) + ' s';
+      $('outTShip').textContent = fmt(state.tShip, 2) + ' s';
+      $('outL').textContent = fmt(1 / g, 2) + ' (' + fmt(100 / g, 0) + '%)';
+    }
+
+    function resetClocks() {
+      state.tEarth = 0;
+      state.tShip = 0;
+      state.shipXFrac = 0.08;
+      state.trail = [];
+      updateReadouts();
+    }
+
+    function setBeta(b) {
+      state.beta = b;
+      $('sBeta').value = Math.round(b * 100) / 100;
+      $('vBeta').textContent = fmt(b, 3) + ' c';
+      resetClocks();
+    }
+
+    bindSlider('sBeta', 'vBeta', (v) => fmt(v, 2) + ' c', (v) => { state.beta = v; resetClocks(); });
+    $('pre0').addEventListener('click', () => setBeta(0));
+    $('pre06').addEventListener('click', () => setBeta(0.6));
+    $('pre0866').addEventListener('click', () => setBeta(0.8660254));
+    $('pre098').addEventListener('click', () => setBeta(0.98));
+
+    function togglePlay() {
+      state.playing = !state.playing;
+      $('playBtn').textContent = state.playing ? 'Szünet' : 'Indít';
+    }
+    $('playBtn').addEventListener('click', togglePlay);
+    $('resetBtn').addEventListener('click', resetClocks);
+    bindShortcuts({ onPlay: togglePlay, onReset: resetClocks });
+
+    // Triangle wave 0 -> 1 -> 0 with period 2 (1 tick per unit time = 1 half-bounce)
+    function bounceFrac(time) {
+      const m = ((time % 2) + 2) % 2;
+      return m <= 1 ? m : 2 - m;
+    }
+
+    function step(dt, trackW, mirrorH) {
+      const g = lorentzGamma(state.beta);
+      // Light takes 1.0 s of Earth time to cross mirrorH once (c = mirrorH px/s)
+      state.tEarth += dt;
+      state.tShip += dt / g;
+
+      // Ship horizontal speed in pixels/sec is v = beta * c = beta * mirrorH
+      const dxPx = state.beta * mirrorH * dt;
+      state.shipXFrac += dxPx / Math.max(1, trackW);
+      if (state.shipXFrac > 0.92) {
+        state.shipXFrac = 0.08;
+        state.trail = [];
+      }
+      state.trail.push({ xFrac: state.shipXFrac, yFrac: bounceFrac(state.tShip) });
+      if (state.trail.length > 600) state.trail.shift();
+      updateReadouts();
+    }
+
+    function drawShipHull(ctx, cx, cy, halfL, halfH, dashed, stroke, fill) {
+      ctx.save();
+      if (dashed) ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.moveTo(cx - halfL, cy - halfH * 0.65);
+      ctx.lineTo(cx + halfL * 0.55, cy - halfH * 0.65);
+      ctx.quadraticCurveTo(cx + halfL * 1.08, cy, cx + halfL * 0.55, cy + halfH * 0.65);
+      ctx.lineTo(cx - halfL, cy + halfH * 0.65);
+      ctx.closePath();
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = dashed ? 1.5 : 2.5;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function draw() {
+      const { ctx, w, h } = setupCanvas(cv);
+      ctx.clearRect(0, 0, w, h);
+
+      const splitX = Math.round(w * 0.28);
+      const topY = Math.round(h * 0.24);
+      const botY = Math.round(h * 0.78);
+      const mirrorH = botY - topY;
+      const g = lorentzGamma(state.beta);
+
+      // Divider
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(splitX, 16);
+      ctx.lineTo(splitX, h - 16);
+      ctx.stroke();
+
+      // --- Left: Stationary light clock (v = 0) ---
+      const sx = Math.round(splitX / 2);
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 16px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Álló fényóra (v = 0)', sx, 28);
+      ctx.fillStyle = '#0072b2';
+      ctx.font = 'bold 15px system-ui, sans-serif';
+      ctx.fillText(`t_föld = ${fmt(state.tEarth, 2)} s`, sx, 50);
+
+      // Vertical light path
+      ctx.strokeStyle = 'rgba(230,159,0,0.45)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.moveTo(sx, topY);
+      ctx.lineTo(sx, botY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Mirrors
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(sx - 36, topY - 7, 72, 7);
+      ctx.fillRect(sx - 36, botY, 72, 7);
+
+      // Photon pulse
+      const pyStat = botY - bounceFrac(state.tEarth) * mirrorH;
+      ctx.fillStyle = '#e69f00';
+      ctx.beginPath(); ctx.arc(sx, pyStat, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#d55e00'; ctx.lineWidth = 2; ctx.stroke();
+
+      ctx.fillStyle = '#475569';
+      ctx.font = 'bold 14px system-ui, sans-serif';
+      ctx.fillText('Függőleges út: c·Δt₀', sx, botY + 34);
+
+      // --- Right: Moving spaceship light clock ---
+      const trackX = splitX + 24;
+      const trackW = Math.max(160, w - trackX - 24);
+      const shipX = trackX + state.shipXFrac * trackW;
+      const midY = (topY + botY) / 2;
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 16px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(`Mozgó űrhajó (v = ${fmt(state.beta, 2)} c, γ = ${fmt(g, 2)})`, trackX, 28);
+      ctx.fillStyle = '#009e73';
+      ctx.font = 'bold 15px system-ui, sans-serif';
+      ctx.fillText(`t_űrhajó = ${fmt(state.tShip, 2)} s   |   L = ${fmt(100 / g, 0)}% · L₀`, trackX, 50);
+
+      // Rest-length dashed ghost hull vs contracted solid hull
+      const restHalfL = Math.min(78, trackW * 0.14);
+      const contractedHalfL = Math.max(12, restHalfL / g);
+      const hullHalfH = mirrorH * 0.64;
+
+      if (state.beta > 0.01) {
+        drawShipHull(ctx, shipX, midY, restHalfL, hullHalfH, true, '#94a3b8', null);
+      }
+      drawShipHull(ctx, shipX, midY, contractedHalfL, hullHalfH, false, '#0072b2', 'rgba(0,114,178,0.08)');
+
+      // Diagonal zigzag light trail
+      if (state.trail.length > 1) {
+        ctx.strokeStyle = '#d55e00';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        for (let i = 0; i < state.trail.length; i++) {
+          const tx = trackX + state.trail[i].xFrac * trackW;
+          const ty = botY - state.trail[i].yFrac * mirrorH;
+          if (i === 0) ctx.moveTo(tx, ty);
+          else ctx.lineTo(tx, ty);
+        }
+        ctx.stroke();
+      }
+
+      // Moving mirrors (contracted width)
+      const mw = Math.max(18, 64 / g);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(shipX - mw / 2, topY - 7, mw, 7);
+      ctx.fillRect(shipX - mw / 2, botY, mw, 7);
+
+      // Moving photon pulse
+      const pyShip = botY - bounceFrac(state.tShip) * mirrorH;
+      ctx.fillStyle = '#e69f00';
+      ctx.beginPath(); ctx.arc(shipX, pyShip, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#d55e00'; ctx.lineWidth = 2; ctx.stroke();
+
+      // Bottom legend
+      ctx.fillStyle = '#475569';
+      ctx.font = 'bold 14px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('Szaggatott körvonal: nyugalmi hossz L₀   |   Kék test: megrövidült hossz L = L₀ / γ', trackX, botY + 34);
+    }
+
+    let lastT = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastT) / 1000);
+      lastT = now;
+      const rect = cv.getBoundingClientRect();
+      const w = Math.max(1, rect.width);
+      const h = Math.max(1, rect.height);
+      const splitX = Math.round(w * 0.28);
+      const trackW = Math.max(160, w - (splitX + 24) - 24);
+      const mirrorH = Math.max(80, Math.round(h * 0.54));
+      if (state.playing) step(dt, trackW, mirrorH);
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    updateReadouts();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

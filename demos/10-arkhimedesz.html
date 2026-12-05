@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Arkhimédész-törvény</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Arkhimédész-törvény</h1>
+    <div class="toolbar">
+      <button type="button" id="presetWood" class="active">Fa vízben (úszik)</button>
+      <button type="button" id="presetIce">Jég vízben (92%)</button>
+      <button type="button" id="presetIron">Vas vízben (elsüllyed)</button>
+      <button type="button" id="presetEgg">Tojás sós vízben (lebeg)</button>
+      <button type="button" id="fsBtn">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="canvas"></canvas>
+      </div>
+      <div class="readouts">
+        <div class="stat"><span class="label">Súlyerő (G)</span><strong id="outG" class="c-orange">–</strong></div>
+        <div class="stat"><span class="label">Felhajtóerő (F_fel)</span><strong id="outF" class="c-green">–</strong></div>
+        <div class="stat"><span class="label">Bemerült arány</span><strong id="outSub" class="c-blue">–</strong></div>
+        <div class="stat"><span class="label">Állapot</span><strong id="outState" class="c-purple">–</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" id="playBtn" class="primary">Szünet</button>
+        <button type="button" id="resetBtn">Újra</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <span class="c-orange">Test sűrűsége (ρ_test)</span>
+          <span class="val" id="valRhoB">600 kg/m³</span>
+        </div>
+        <input type="range" id="slRhoB" min="200" max="2500" step="10" value="600">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <span class="c-blue">Folyadék sűrűsége (ρ_foly)</span>
+          <span class="val" id="valRhoF">1000 kg/m³</span>
+        </div>
+        <input type="range" id="slRhoF" min="700" max="1400" step="10" value="1000">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <span class="c-green">Test térfogata (V)</span>
+          <span class="val" id="valV">2,0 dm³</span>
+        </div>
+        <input type="range" id="slV" min="0.5" max="5.0" step="0.1" value="2.0">
+      </div>
+
+      <details>
+        <summary>Képletek</summary>
+        <div class="formulas">
+          <div><span class="c-orange">G</span> = m · g = ρ_test · V · g</div>
+          <div><span class="c-green">F_fel</span> = ρ_foly · V_bem · g</div>
+          <div>Úszás (ρ_test &lt; ρ_foly): V_bem / V = ρ_test / ρ_foly</div>
+          <div>Lebegés: ρ_test = ρ_foly &nbsp;·&nbsp; Elsüllyedés: ρ_test &gt; ρ_foly</div>
+          <div>g = 9,81 m/s²</div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>Szóköz</strong> indít/szünet · <strong>R</strong> újra · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    'use strict';
+
+    const G_ACC = 9.81;
+
+    function archimedesEquilibrium(rhoTest, rhoFoly, V_dm3) {
+      const V = V_dm3 * 1e-3;
+      const G = rhoTest * V * G_ACC;
+      const submerged = rhoTest < rhoFoly ? rhoTest / rhoFoly : 1;
+      const F_fel = rhoFoly * (V * submerged) * G_ACC;
+      let status = 'Úszik';
+      if (Math.abs(rhoTest - rhoFoly) < 1e-6) status = 'Lebeg';
+      else if (rhoTest > rhoFoly) status = 'Elsüllyed';
+      return { G, F_fel, submerged, status };
+    }
+
+    function selfTest() {
+      // Floating wood
+      const wood = archimedesEquilibrium(600, 1000, 2.0);
+      console.assert(Math.abs(wood.submerged - 0.6) < 1e-9, 'Floating submerged fraction must equal rho_test / rho_foly');
+      console.assert(Math.abs(wood.F_fel - wood.G) < 1e-9, 'Floating F_fel must equal G');
+
+      // Ice in water (92%)
+      const ice = archimedesEquilibrium(920, 1000, 2.0);
+      console.assert(Math.abs(ice.submerged - 0.92) < 1e-9, 'Ice submerged fraction must be 0.92');
+
+      // Sinking iron/stone
+      const sink = archimedesEquilibrium(2500, 1000, 2.0);
+      console.assert(sink.submerged === 1, 'Sinking submerged fraction must be 1');
+      console.assert(sink.G > sink.F_fel, 'Sinking G must exceed F_fel');
+
+      // Neutral buoyancy (egg in saltwater)
+      const egg = archimedesEquilibrium(1080, 1080, 1.5);
+      console.assert(egg.submerged === 1 && Math.abs(egg.G - egg.F_fel) < 1e-9, 'Neutral buoyancy check failed');
+    }
+    selfTest();
+
+    // --- DOM ---
+    const canvas = Phys.$('canvas');
+    const playBtn = Phys.$('playBtn');
+    const resetBtn = Phys.$('resetBtn');
+    const presetBtns = {
+      wood: Phys.$('presetWood'),
+      ice: Phys.$('presetIce'),
+      iron: Phys.$('presetIron'),
+      egg: Phys.$('presetEgg')
+    };
+
+    const state = {
+      rhoTest: 600,
+      rhoFoly: 1000,
+      V: 2.0,
+      running: true,
+      // Normalized vertical position of block bottom (0 = tank floor, 1 = tank top)
+      yBot: 0.72,
+      vy: 0,
+      curSubmerged: 0,
+      curWaterLevel: 0.56
+    };
+
+    const BASE_WATER_LEVEL = 0.56; // 0..1 of tank height
+
+    function blockHeightNorm() {
+      // Visual cube height scaled with V^(1/3)
+      return 0.14 + 0.13 * Math.cbrt(state.V / 5.0);
+    }
+
+    function clearActivePresets() {
+      Object.values(presetBtns).forEach((b) => b.classList.remove('active'));
+    }
+
+    function resetDrop() {
+      state.yBot = 0.74;
+      state.vy = 0;
+    }
+
+    function applyPreset(name) {
+      clearActivePresets();
+      presetBtns[name].classList.add('active');
+      if (name === 'wood') { state.rhoTest = 600; state.rhoFoly = 1000; state.V = 2.0; }
+      else if (name === 'ice') { state.rhoTest = 920; state.rhoFoly = 1000; state.V = 2.0; }
+      else if (name === 'iron') { state.rhoTest = 2500; state.rhoFoly = 1000; state.V = 2.0; }
+      else if (name === 'egg') { state.rhoTest = 1080; state.rhoFoly = 1080; state.V = 1.5; }
+      Phys.$('slRhoB').value = state.rhoTest;
+      Phys.$('valRhoB').textContent = `${state.rhoTest} kg/m³`;
+      Phys.$('slRhoF').value = state.rhoFoly;
+      Phys.$('valRhoF').textContent = `${state.rhoFoly} kg/m³`;
+      Phys.$('slV').value = state.V.toFixed(1);
+      Phys.$('valV').textContent = `${Phys.fmt(state.V, 1)} dm³`;
+      resetDrop();
+    }
+
+    Phys.bindSlider('slRhoB', 'valRhoB', (v) => `${Math.round(v)} kg/m³`, (v) => {
+      state.rhoTest = Math.round(v); clearActivePresets();
+    });
+    Phys.bindSlider('slRhoF', 'valRhoF', (v) => `${Math.round(v)} kg/m³`, (v) => {
+      state.rhoFoly = Math.round(v); clearActivePresets();
+    });
+    Phys.bindSlider('slV', 'valV', (v) => `${Phys.fmt(v, 1)} dm³`, (v) => {
+      state.V = v; clearActivePresets();
+    });
+
+    presetBtns.wood.addEventListener('click', () => applyPreset('wood'));
+    presetBtns.ice.addEventListener('click', () => applyPreset('ice'));
+    presetBtns.iron.addEventListener('click', () => applyPreset('iron'));
+    presetBtns.egg.addEventListener('click', () => applyPreset('egg'));
+
+    function togglePlay() {
+      state.running = !state.running;
+      playBtn.textContent = state.running ? 'Szünet' : 'Indít';
+    }
+
+    playBtn.addEventListener('click', togglePlay);
+    resetBtn.addEventListener('click', resetDrop);
+    Phys.bindShortcuts({ onPlay: togglePlay, onReset: resetDrop });
+
+    function step(dt) {
+      const hBlock = blockHeightNorm();
+      // Fixed-point 2-step solve for water level rise due to displaced volume
+      let waterLvl = state.curWaterLevel;
+      let sub = 0;
+      for (let i = 0; i < 3; i++) {
+        sub = Math.max(0, Math.min(1, (waterLvl - state.yBot) / hBlock));
+        waterLvl = BASE_WATER_LEVEL + (state.V * sub) * 0.032;
+      }
+      state.curSubmerged = sub;
+      state.curWaterLevel = waterLvl;
+
+      // Vertical dynamics: a = (F_fel - G)/m - drag*v
+      const buoyAccel = ((state.rhoFoly * sub) / state.rhoTest - 1) * 1.6;
+      const drag = (sub > 0 ? 4.2 : 0.8) * state.vy;
+      // Neutral buoyancy gentle centering in mid-water when hovering
+      let hoverPull = 0;
+      if (Math.abs(state.rhoTest - state.rhoFoly) < 1e-6 && sub === 1) {
+        const targetMid = waterLvl * 0.45;
+        hoverPull = (targetMid - state.yBot) * 2.0;
+      }
+
+      state.vy += (buoyAccel + hoverPull - drag) * dt;
+      state.yBot += state.vy * dt;
+
+      if (state.yBot < 0) {
+        state.yBot = 0;
+        if (state.vy < 0) state.vy = -state.vy * 0.15;
+        if (Math.abs(state.vy) < 0.01) state.vy = 0;
+      }
+      if (state.yBot > 0.85) {
+        state.yBot = 0.85;
+        if (state.vy > 0) state.vy = 0;
+      }
+
+      // Recompute live readouts
+      const V_m3 = state.V * 1e-3;
+      const G = state.rhoTest * V_m3 * G_ACC;
+      const F_fel = state.rhoFoly * (V_m3 * state.curSubmerged) * G_ACC;
+      const eq = archimedesEquilibrium(state.rhoTest, state.rhoFoly, state.V);
+      Phys.$('outG').textContent = `${Phys.fmt(G, 1)} N`;
+      Phys.$('outF').textContent = `${Phys.fmt(F_fel, 1)} N`;
+      Phys.$('outSub').textContent = `${Phys.fmt(state.curSubmerged * 100, 0)} %`;
+      Phys.$('outState').textContent = eq.status;
+    }
+
+    function blockColor(rho) {
+      if (rho <= 700) return '#d97706';      // wood
+      if (rho <= 950) return '#bae6fd';      // ice
+      if (rho <= 1150) return '#fde68a';     // egg / organic
+      return '#64748b';                      // stone / iron
+    }
+
+    function draw() {
+      const { ctx, w, h } = Phys.setupCanvas(canvas);
+      ctx.clearRect(0, 0, w, h);
+
+      const tankW = Math.min(360, w * 0.56);
+      const tankH = Math.max(220, h - 100);
+      const tankX = Math.floor((w - tankW) / 2);
+      const tankTop = 54;
+      const tankBot = tankTop + tankH;
+
+      const waterY = tankBot - state.curWaterLevel * tankH;
+      const baseWaterY = tankBot - BASE_WATER_LEVEL * tankH;
+
+      // Water body
+      const saltTint = Math.max(0, (state.rhoFoly - 1000) / 400);
+      ctx.fillStyle = `rgba(${Math.round(86 + 30 * saltTint)}, ${Math.round(180 - 10 * saltTint)}, ${Math.round(233 - 20 * saltTint)}, 0.35)`;
+      ctx.fillRect(tankX, waterY, tankW, tankBot - waterY);
+
+      // Original water level dashed line
+      ctx.setLineDash([6, 5]);
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(tankX, baseWaterY);
+      ctx.lineTo(tankX + tankW, baseWaterY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Current water surface line
+      ctx.strokeStyle = '#0072b2';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(tankX, waterY);
+      ctx.lineTo(tankX + tankW, waterY);
+      ctx.stroke();
+
+      // Block
+      const hBlockPx = blockHeightNorm() * tankH;
+      const wBlockPx = hBlockPx;
+      const bx = tankX + (tankW - wBlockPx) / 2;
+      const byBot = tankBot - state.yBot * tankH;
+      const byTop = byBot - hBlockPx;
+
+      ctx.fillStyle = blockColor(state.rhoTest);
+      ctx.fillRect(bx, byTop, wBlockPx, hBlockPx);
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(bx, byTop, wBlockPx, hBlockPx);
+
+      // Block density label
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 14px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${state.rhoTest} kg/m³`, bx + wBlockPx / 2, byTop + hBlockPx / 2 + 5);
+
+      // Tank walls (open top)
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(tankX, tankTop);
+      ctx.lineTo(tankX, tankBot);
+      ctx.lineTo(tankX + tankW, tankBot);
+      ctx.lineTo(tankX + tankW, tankTop);
+      ctx.stroke();
+
+      // Displaced volume indicator on right of tank
+      const risePx = baseWaterY - waterY;
+      ctx.fillStyle = '#0072b2';
+      ctx.font = 'bold 14px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(`Vízszint (+${Phys.fmt(state.V * state.curSubmerged, 2)} dm³)`, tankX + tankW + 12, waterY + 5);
+      if (risePx > 6) {
+        ctx.fillStyle = '#64748b';
+        ctx.font = '13px system-ui, sans-serif';
+        ctx.fillText('Eredeti szint', tankX + tankW + 12, baseWaterY + 5);
+      }
+
+      // Force arrows (G downward, F_fel upward)
+      const V_m3 = state.V * 1e-3;
+      const G = state.rhoTest * V_m3 * G_ACC;
+      const F_fel = state.rhoFoly * (V_m3 * state.curSubmerged) * G_ACC;
+      const maxForce = Math.max(G, F_fel, 25);
+      const pxPerN = Math.min(2.6, 105 / maxForce);
+
+      const cx = bx + wBlockPx / 2;
+      const cy = byTop + hBlockPx / 2;
+
+      Phys.drawArrow(ctx, cx - 12, cy, cx - 12, cy + G * pxPerN, '#d55e00', `G = ${Phys.fmt(G, 1)} N`, 3.5);
+      if (F_fel > 0.2) {
+        Phys.drawArrow(ctx, cx + 12, cy, cx + 12, cy - F_fel * pxPerN, '#009e73', `F_fel = ${Phys.fmt(F_fel, 1)} N`, 3.5);
+      }
+
+      // Fluid density label in tank corner
+      ctx.fillStyle = '#0072b2';
+      ctx.font = 'bold 14px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(`ρ_foly = ${state.rhoFoly} kg/m³`, tankX + 12, tankBot - 12);
+
+      // Title hint
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 16px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Folyadékba merülő test egyensúlya', w / 2, 30);
+    }
+
+    let lastTime = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.04, (now - lastTime) / 1000);
+      lastTime = now;
+      if (state.running) step(dt);
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    applyPreset('wood');
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

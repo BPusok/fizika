@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fotoeffektus – Fizika demók</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Fotoeffektus</h1>
+    <div class="toolbar">
+      <button type="button" id="preRedNa">Piros + Nátrium (nincs!)</button>
+      <button type="button" id="preBlueNa">Kék + Nátrium</button>
+      <button type="button" id="preUvZn">UV + Cink</button>
+      <button type="button" id="fsBtn">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv"></canvas>
+      </div>
+      <div class="readouts">
+        <div class="stat"><span class="label">Fotonenergia E_f</span><strong id="outEf">–</strong></div>
+        <div class="stat"><span class="label">Kilépési munka W</span><strong id="outW">–</strong></div>
+        <div class="stat"><span class="label">Max. mozgási en. E_kin,max</span><strong id="outEk">–</strong></div>
+        <div class="stat"><span class="label">Küszöbhullámhossz λ₀</span><strong id="outLam0">–</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" class="primary" id="playBtn">Szünet</button>
+        <button type="button" id="resetBtn">Alaphelyzet</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head"><span>Fém (kilépési munka W)</span><span class="val" id="vMetal"></span></div>
+        <div class="row" id="metalRow">
+          <button type="button" data-metal="Cs">Cézium<br><small>2,1 eV</small></button>
+          <button type="button" data-metal="Na" class="active">Nátrium<br><small>2,3 eV</small></button>
+          <button type="button" data-metal="Zn">Cink<br><small>4,3 eV</small></button>
+          <button type="button" data-metal="Cu">Réz<br><small>4,7 eV</small></button>
+        </div>
+      </div>
+
+      <div class="control">
+        <div class="control-head"><span>Hullámhossz λ</span><span class="val" id="vLam"></span></div>
+        <input type="range" id="sLam" min="150" max="700" step="5" value="420">
+      </div>
+      <div class="control">
+        <div class="control-head"><span>Intenzitás (fotonok száma)</span><span class="val" id="vInt"></span></div>
+        <input type="range" id="sInt" min="10" max="100" step="5" value="60">
+      </div>
+
+      <details>
+        <summary>Képletek</summary>
+        <div class="formulas">
+          <div>Fotonenergia: <strong>E_f = h · f = h · c / λ</strong></div>
+          <div>Einstein-egyenlet: <strong>h · f = W + E_kin,max</strong></div>
+          <div>Küszöbhullámhossz: <strong>λ₀ = h · c / W</strong></div>
+          <div>h · c ≈ <strong>1240 eV · nm</strong></div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>Szóköz</strong> indít/szünet · <strong>R</strong> alaphelyzet · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    'use strict';
+
+    // --- Pure physics ---
+    const HC_EV_NM = 1239.84193;
+    const METALS = {
+      Cs: { name: 'Cézium (Cs)', W: 2.1, color: '#94a3b8' },
+      Na: { name: 'Nátrium (Na)', W: 2.3, color: '#cbd5e1' },
+      Zn: { name: 'Cink (Zn)', W: 4.3, color: '#64748b' },
+      Cu: { name: 'Réz (Cu)', W: 4.7, color: '#c2704a' }
+    };
+
+    function photonEnergyEv(lambdaNm) {
+      return HC_EV_NM / lambdaNm;
+    }
+
+    function thresholdWavelengthNm(workFnEv) {
+      return HC_EV_NM / workFnEv;
+    }
+
+    function maxKineticEnergyEv(lambdaNm, workFnEv) {
+      return Math.max(0, photonEnergyEv(lambdaNm) - workFnEv);
+    }
+
+    function wavelengthToColor(nm) {
+      if (nm < 380) return '#7c3aed'; // UV shown in vivid violet
+      let r = 0, g = 0, b = 0;
+      if (nm < 440) { r = -(nm - 440) / 60; b = 1; }
+      else if (nm < 490) { g = (nm - 440) / 50; b = 1; }
+      else if (nm < 510) { g = 1; b = -(nm - 510) / 20; }
+      else if (nm < 580) { r = (nm - 510) / 70; g = 1; }
+      else if (nm < 645) { r = 1; g = -(nm - 645) / 65; }
+      else { r = 1; }
+      return `rgb(${Math.round(r * 235)},${Math.round(g * 210)},${Math.round(b * 240)})`;
+    }
+
+    function selfTest() {
+      console.assert(maxKineticEnergyEv(650, 2.3) === 0, 'Below threshold must yield E_kin = 0');
+      const lam0 = thresholdWavelengthNm(4.3);
+      console.assert(Math.abs(maxKineticEnergyEv(lam0, 4.3)) < 1e-9, 'At threshold E_kin must be 0');
+      const expected = HC_EV_NM / 200 - 4.3;
+      console.assert(Math.abs(maxKineticEnergyEv(200, 4.3) - expected) < 1e-9, 'Above threshold E_kin = hc/λ - W');
+    }
+    selfTest();
+
+    // --- DOM ---
+    const { $, fmt, setupCanvas, bindSlider, bindShortcuts } = Phys;
+    const cv = $('cv');
+    const state = { metal: 'Na', lamNm: 420, intensity: 60, playing: true };
+    const photons = [];
+    const electrons = [];
+    const puffs = [];
+    let spawnAcc = 0;
+
+    function selectMetal(key) {
+      state.metal = key;
+      for (const btn of $('metalRow').querySelectorAll('button')) {
+        btn.classList.toggle('active', btn.dataset.metal === key);
+      }
+      updateReadouts();
+    }
+
+    function updateReadouts() {
+      const m = METALS[state.metal];
+      const ef = photonEnergyEv(state.lamNm);
+      const ek = maxKineticEnergyEv(state.lamNm, m.W);
+      const lam0 = thresholdWavelengthNm(m.W);
+      $('vMetal').textContent = m.name;
+      $('outEf').textContent = fmt(ef, 2) + ' eV';
+      $('outW').textContent = fmt(m.W, 1) + ' eV';
+      $('outEk').textContent = fmt(ek, 2) + ' eV';
+      $('outLam0').textContent = fmt(lam0, 0) + ' nm';
+    }
+
+    function applyScenario(metal, lamNm, intensity) {
+      selectMetal(metal);
+      state.lamNm = lamNm;
+      state.intensity = intensity;
+      $('sLam').value = lamNm; $('vLam').textContent = fmt(lamNm, 0) + (lamNm < 380 ? ' nm (UV)' : ' nm');
+      $('sInt').value = intensity; $('vInt').textContent = intensity + '%';
+      photons.length = 0;
+      electrons.length = 0;
+      puffs.length = 0;
+      updateReadouts();
+    }
+
+    for (const btn of $('metalRow').querySelectorAll('button')) {
+      btn.addEventListener('click', () => selectMetal(btn.dataset.metal));
+    }
+    bindSlider('sLam', 'vLam', (v) => fmt(v, 0) + (v < 380 ? ' nm (UV)' : ' nm'), (v) => { state.lamNm = v; updateReadouts(); });
+    bindSlider('sInt', 'vInt', (v) => v + '%', (v) => { state.intensity = v; });
+
+    $('preRedNa').addEventListener('click', () => applyScenario('Na', 650, 100));
+    $('preBlueNa').addEventListener('click', () => applyScenario('Na', 420, 60));
+    $('preUvZn').addEventListener('click', () => applyScenario('Zn', 220, 70));
+
+    function togglePlay() {
+      state.playing = !state.playing;
+      $('playBtn').textContent = state.playing ? 'Szünet' : 'Indít';
+    }
+    function resetAll() {
+      applyScenario('Na', 420, 60);
+    }
+    $('playBtn').addEventListener('click', togglePlay);
+    $('resetBtn').addEventListener('click', resetAll);
+    bindShortcuts({ onPlay: togglePlay, onReset: resetAll });
+
+    function step(dt, w, h) {
+      const plateX = Math.round(w * 0.25);
+      const plateTop = Math.round(h * 0.34);
+      const plateBot = Math.round(h * 0.80);
+      const anodeX = Math.round(w * 0.68);
+      const lampX = Math.round(w * 0.08);
+      const lampY = Math.round(h * 0.16);
+
+      // Spawn photons proportional to intensity
+      const rate = 2 + (state.intensity / 100) * 18;
+      spawnAcc += dt * rate;
+      while (spawnAcc >= 1) {
+        spawnAcc -= 1;
+        const targetY = plateTop + 14 + Math.random() * (plateBot - plateTop - 28);
+        const dx = plateX - lampX;
+        const dy = targetY - lampY;
+        const dist = Math.hypot(dx, dy);
+        const spd = 290;
+        photons.push({
+          x: lampX, y: lampY,
+          vx: (dx / dist) * spd, vy: (dy / dist) * spd,
+          lam: state.lamNm
+        });
+      }
+
+      const W = METALS[state.metal].W;
+
+      for (let i = photons.length - 1; i >= 0; i--) {
+        const p = photons[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        if (p.x >= plateX) {
+          const ek = maxKineticEnergyEv(p.lam, W);
+          if (ek > 0) {
+            // Speed proportional to sqrt(E_kin)
+            const speed = 75 + 145 * Math.sqrt(ek);
+            const ang = (Math.random() - 0.5) * 0.28;
+            electrons.push({
+              x: plateX + 8, y: p.y,
+              vx: speed * Math.cos(ang), vy: speed * Math.sin(ang)
+            });
+            puffs.push({ x: plateX + 4, y: p.y, t: 0, ok: true });
+          } else {
+            puffs.push({ x: plateX + 4, y: p.y, t: 0, ok: false });
+          }
+          photons.splice(i, 1);
+        }
+      }
+
+      for (let i = electrons.length - 1; i >= 0; i--) {
+        const e = electrons[i];
+        e.x += e.vx * dt;
+        e.y += e.vy * dt;
+        if (e.x >= anodeX || e.y < plateTop - 40 || e.y > plateBot + 40) {
+          electrons.splice(i, 1);
+        }
+      }
+
+      for (let i = puffs.length - 1; i >= 0; i--) {
+        puffs[i].t += dt;
+        if (puffs[i].t > 0.35) puffs.splice(i, 1);
+      }
+    }
+
+    function draw() {
+      const { ctx, w, h } = setupCanvas(cv);
+      ctx.clearRect(0, 0, w, h);
+
+      const m = METALS[state.metal];
+      const ef = photonEnergyEv(state.lamNm);
+      const ek = maxKineticEnergyEv(state.lamNm, m.W);
+      const lightCol = wavelengthToColor(state.lamNm);
+
+      const plateX = Math.round(w * 0.25);
+      const plateTop = Math.round(h * 0.34);
+      const plateBot = Math.round(h * 0.80);
+      const anodeX = Math.round(w * 0.68);
+      const lampX = Math.round(w * 0.08);
+      const lampY = Math.round(h * 0.16);
+
+      // Status banner
+      ctx.save();
+      ctx.fillStyle = ek > 0 ? '#009e73' : '#d55e00';
+      ctx.font = 'bold 16px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      const banner = ek > 0
+        ? `Fotoeffektus! E_f (${fmt(ef, 2)} eV) > W (${fmt(m.W, 1)} eV) → elektronok lépnek ki`
+        : `Nincs kilépő elektron! E_f (${fmt(ef, 2)} eV) ≤ W (${fmt(m.W, 1)} eV) – nagyobb intenzitás sem segít`;
+      ctx.fillText(banner, 18, 28);
+      ctx.restore();
+
+      // Light cone
+      ctx.fillStyle = lightCol;
+      ctx.globalAlpha = 0.08 + (state.intensity / 100) * 0.14;
+      ctx.beginPath();
+      ctx.moveTo(lampX, lampY);
+      ctx.lineTo(plateX, plateTop);
+      ctx.lineTo(plateX, plateBot);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      // Lamp
+      ctx.save();
+      ctx.translate(lampX, lampY);
+      ctx.rotate(Math.atan2((plateTop + plateBot) / 2 - lampY, plateX - lampX));
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(-20, -14, 34, 28);
+      ctx.fillStyle = lightCol;
+      ctx.fillRect(10, -11, 8, 22);
+      ctx.restore();
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 14px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Fényforrás', lampX + 8, lampY - 22);
+
+      // Vacuum tube outline
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(plateX - 24, plateTop - 26, anodeX - plateX + 54, plateBot - plateTop + 52, 24);
+      ctx.stroke();
+
+      // Cathode (metal plate)
+      ctx.fillStyle = m.color;
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.fillRect(plateX - 14, plateTop, 16, plateBot - plateTop);
+      ctx.strokeRect(plateX - 14, plateTop, 16, plateBot - plateTop);
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 14px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(m.name, plateX - 6, plateBot + 42);
+
+      // Anode (collector)
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(anodeX, plateTop + 10, 10, plateBot - plateTop - 20);
+      ctx.fillText('Anód', anodeX + 5, plateBot + 42);
+
+      // Photons (wavepackets)
+      for (const p of photons) {
+        const col = wavelengthToColor(p.lam);
+        const ang = Math.atan2(p.vy, p.vx);
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(ang);
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        for (let s = -18; s <= 0; s += 2) {
+          const wy = Math.sin(s * 0.7) * 4.5;
+          if (s === -18) ctx.moveTo(s, wy);
+          else ctx.lineTo(s, wy);
+        }
+        ctx.stroke();
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.moveTo(5, 0); ctx.lineTo(-2, -4); ctx.lineTo(-2, 4); ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Impact puffs
+      for (const pf of puffs) {
+        const a = 1 - pf.t / 0.35;
+        ctx.strokeStyle = pf.ok ? `rgba(0,158,115,${a})` : `rgba(213,94,0,${a})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(pf.x, pf.y, 4 + pf.t * 28, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Electrons
+      for (const e of electrons) {
+        ctx.fillStyle = '#0072b2';
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 12px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('−', e.x, e.y);
+      }
+      ctx.textBaseline = 'alphabetic';
+
+      // Right-side Energy Bar Diagram (E_f vs W + E_kin)
+      const ex = Math.round(w * 0.77);
+      const ew = Math.max(95, w - ex - 20);
+      const eTop = Math.round(h * 0.22);
+      const eBot = Math.round(h * 0.82);
+      const eH = eBot - eTop;
+      const maxE = 8.5; // eV scale
+      const yOf = (ev) => eBot - (Math.min(maxE, ev) / maxE) * eH;
+
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(ex, eTop, ew, eH);
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 14px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Energia (eV)', ex + ew / 2, eTop - 10);
+
+      const barW = Math.min(34, (ew - 28) / 2);
+      const b1x = ex + 12;
+      const b2x = ex + ew - barW - 12;
+
+      // Bar 1: Photon energy E_f
+      const yEf = yOf(ef);
+      ctx.fillStyle = lightCol;
+      ctx.fillRect(b1x, yEf, barW, eBot - yEf);
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(b1x, yEf, barW, eBot - yEf);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillText('E_f', b1x + barW / 2, eBot + 18);
+
+      // Bar 2: W (bottom) + E_kin (top)
+      const yW = yOf(m.W);
+      ctx.fillStyle = '#d55e00';
+      ctx.fillRect(b2x, yW, barW, eBot - yW);
+      if (ek > 0) {
+        ctx.fillStyle = '#0072b2';
+        ctx.fillRect(b2x, yEf, barW, yW - yEf);
+      }
+      ctx.strokeRect(b2x, ek > 0 ? yEf : yW, barW, eBot - (ek > 0 ? yEf : yW));
+      ctx.fillStyle = '#0f172a';
+      ctx.fillText('W+E_k', b2x + barW / 2, eBot + 18);
+
+      // Threshold dashed line at W
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = '#d55e00';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(ex, yW);
+      ctx.lineTo(ex + ew, yW);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    let lastT = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastT) / 1000);
+      lastT = now;
+      const rect = cv.getBoundingClientRect();
+      if (state.playing) step(dt, Math.max(1, rect.width), Math.max(1, rect.height));
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    updateReadouts();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

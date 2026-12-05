@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Elektromos erőtér és Coulomb-törvény — Fizika</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Elektromos erőtér és Coulomb-törvény</h1>
+    <div class="toolbar">
+      <button type="button" id="preDipole">Dipólus (+ / −)</button>
+      <button type="button" id="preSame">Két azonos (+ / +)</button>
+      <button type="button" id="preCap">Kondenzátor</button>
+      <button type="button" id="fsBtn">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv"></canvas>
+        <div class="overlay-hint">Kattints új töltéshez, vagy húzd a töltéseket / zöld próbatöltést!</div>
+      </div>
+      <div class="readouts">
+        <div class="stat"><span class="label">Töltések száma</span><strong id="oCount">—</strong></div>
+        <div class="stat"><span class="label">Térerősség |E|</span><strong id="oE" class="c-blue">—</strong></div>
+        <div class="stat"><span class="label">Coulomb-erő |F| (1 µC)</span><strong id="oF" class="c-green">—</strong></div>
+        <div class="stat"><span class="label">Mérési pont</span><strong id="oSrc">—</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="row">
+        <button type="button" id="toolPlus" class="active">+q lerakás</button>
+        <button type="button" id="toolMinus">−q lerakás</button>
+        <button type="button" id="toolDel">Törlés</button>
+      </div>
+
+      <label class="toggle-row"><input type="checkbox" id="chkLines" checked> Erővonalak mutatása</label>
+      <label class="toggle-row"><input type="checkbox" id="chkGrid" checked> Vektormező (rács)</label>
+      <label class="toggle-row"><input type="checkbox" id="chkProbe" checked> Próbatöltés (+q₀ = 1 µC)</label>
+
+      <div class="row">
+        <button type="button" id="clearBtn">Összes törlése</button>
+        <button type="button" id="resetBtn">Alaphelyzet</button>
+      </div>
+
+      <details>
+        <summary>Képletek</summary>
+        <div class="formulas">
+          <div>Coulomb-erő: <strong>F = k · |q₁ · q₂| / r²</strong></div>
+          <div>Elektromos térerősség: <strong>E = k · q / r²</strong></div>
+          <div>Erő a próbatöltésre: <strong>F = q₀ · E</strong></div>
+          <div>Szuperpozíció: <strong>E_eredő = Σ Eᵢ</strong></div>
+          <div>k ≈ 8,99 · 10⁹ N·m²/C² &nbsp;(1 töltés = ±1 µC)</div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>R</strong> alaphelyzet · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    'use strict';
+
+    const K_E = 8.98755e9; // N·m²/C²
+
+    // charges: [{ x, y, q }] with x, y in meters and q in microcoulombs (µC)
+    function fieldAt(charges, x, y) {
+      let Ex = 0, Ey = 0;
+      for (let i = 0; i < charges.length; i++) {
+        const c = charges[i];
+        const dx = x - c.x;
+        const dy = y - c.y;
+        const r2 = dx * dx + dy * dy;
+        if (r2 < 1e-12) continue;
+        const r = Math.sqrt(r2);
+        const mag = (K_E * (c.q * 1e-6)) / r2;
+        Ex += mag * (dx / r);
+        Ey += mag * (dy / r);
+      }
+      return { Ex, Ey, E: Math.hypot(Ex, Ey) };
+    }
+
+    function selfTest() {
+      const eps = 1e-3;
+      const f1 = fieldAt([{ x: 0, y: 0, q: 1 }], 2, 0);
+      const expected1 = (K_E * 1e-6) / 4;
+      console.assert(Math.abs(f1.Ex - expected1) < eps && Math.abs(f1.Ey) < eps, 'Single charge Coulomb field E = kq/r^2');
+
+      const dipole = [{ x: -1, y: 0, q: 1 }, { x: 1, y: 0, q: -1 }];
+      const fm = fieldAt(dipole, 0, 0);
+      const expectedMid = 2 * (K_E * 1e-6);
+      console.assert(Math.abs(fm.Ex - expectedMid) < eps && Math.abs(fm.Ey) < eps, 'Dipole midpoint superposition');
+
+      const same = [{ x: -1, y: 0, q: 1 }, { x: 1, y: 0, q: 1 }];
+      const fs = fieldAt(same, 0, 0);
+      console.assert(Math.abs(fs.E) < 1e-6, 'Two equal positive charges cancel at midpoint');
+    }
+    selfTest();
+    // --- DOM ---
+
+    const { $, fmt, setupCanvas, drawArrow, bindShortcuts } = Phys;
+    const cv = $('cv');
+
+    const state = {
+      charges: [],
+      probe: { x: 0, y: 0.9 },
+      cursor: null,
+      tool: 'plus',
+      showLines: true,
+      showGrid: true,
+      showProbe: true,
+      dragTarget: null,
+      dragMoved: false
+    };
+
+    let view = { cx: 0, cy: 0, pxPerM: 120, w: 600, h: 400 };
+    const toScreen = (x, y) => ({ sx: view.cx + x * view.pxPerM, sy: view.cy - y * view.pxPerM });
+    const toWorld = (sx, sy) => ({ x: (sx - view.cx) / view.pxPerM, y: (view.cy - sy) / view.pxPerM });
+
+    function setTool(t) {
+      state.tool = t;
+      $('toolPlus').classList.toggle('active', t === 'plus');
+      $('toolMinus').classList.toggle('active', t === 'minus');
+      $('toolDel').classList.toggle('active', t === 'del');
+    }
+
+    function loadPreset(name) {
+      if (name === 'dipole') {
+        state.charges = [{ x: -1.2, y: 0, q: 1 }, { x: 1.2, y: 0, q: -1 }];
+        state.probe = { x: 0, y: 0.95 };
+      } else if (name === 'same') {
+        state.charges = [{ x: -1.2, y: 0, q: 1 }, { x: 1.2, y: 0, q: 1 }];
+        state.probe = { x: 0, y: 0.9 };
+      } else if (name === 'cap') {
+        state.charges = [];
+        for (let i = -2; i <= 2; i++) {
+          state.charges.push({ x: -1.2, y: i * 0.48, q: 1 });
+          state.charges.push({ x: 1.2, y: i * 0.48, q: -1 });
+        }
+        state.probe = { x: 0, y: 0 };
+      }
+      render();
+    }
+
+    $('toolPlus').addEventListener('click', () => setTool('plus'));
+    $('toolMinus').addEventListener('click', () => setTool('minus'));
+    $('toolDel').addEventListener('click', () => setTool('del'));
+    $('chkLines').addEventListener('change', e => { state.showLines = e.target.checked; render(); });
+    $('chkGrid').addEventListener('change', e => { state.showGrid = e.target.checked; render(); });
+    $('chkProbe').addEventListener('change', e => { state.showProbe = e.target.checked; render(); });
+
+    $('preDipole').addEventListener('click', () => loadPreset('dipole'));
+    $('preSame').addEventListener('click', () => loadPreset('same'));
+    $('preCap').addEventListener('click', () => loadPreset('cap'));
+    $('clearBtn').addEventListener('click', () => { state.charges = []; render(); });
+    $('resetBtn').addEventListener('click', () => loadPreset('dipole'));
+    bindShortcuts({ onReset: () => loadPreset('dipole') });
+
+    function getPointer(e) {
+      const r = cv.getBoundingClientRect();
+      return { sx: e.clientX - r.left, sy: e.clientY - r.top };
+    }
+
+    cv.addEventListener('pointerdown', (e) => {
+      const p = getPointer(e);
+      state.dragMoved = false;
+      state.dragTarget = null;
+
+      // Check probe first
+      if (state.showProbe) {
+        const ps = toScreen(state.probe.x, state.probe.y);
+        if (Math.hypot(p.sx - ps.sx, p.sy - ps.sy) < 18) {
+          state.dragTarget = { kind: 'probe' };
+          cv.setPointerCapture(e.pointerId);
+          return;
+        }
+      }
+      // Check existing charges
+      for (let i = state.charges.length - 1; i >= 0; i--) {
+        const cs = toScreen(state.charges[i].x, state.charges[i].y);
+        if (Math.hypot(p.sx - cs.sx, p.sy - cs.sy) < 20) {
+          if (state.tool === 'del') {
+            state.charges.splice(i, 1);
+            render();
+            return;
+          }
+          state.dragTarget = { kind: 'charge', idx: i };
+          cv.setPointerCapture(e.pointerId);
+          return;
+        }
+      }
+      // Otherwise place a new charge
+      if (state.tool === 'plus' || state.tool === 'minus') {
+        const wPos = toWorld(p.sx, p.sy);
+        state.charges.push({ x: wPos.x, y: wPos.y, q: state.tool === 'plus' ? 1 : -1 });
+        render();
+      }
+    });
+
+    cv.addEventListener('pointermove', (e) => {
+      const p = getPointer(e);
+      const wPos = toWorld(p.sx, p.sy);
+      state.cursor = wPos;
+      if (state.dragTarget) {
+        state.dragMoved = true;
+        if (state.dragTarget.kind === 'probe') {
+          state.probe.x = wPos.x;
+          state.probe.y = wPos.y;
+        } else if (state.dragTarget.kind === 'charge') {
+          const c = state.charges[state.dragTarget.idx];
+          if (c) { c.x = wPos.x; c.y = wPos.y; }
+        }
+        render();
+      } else {
+        updateReadouts();
+      }
+    });
+
+    cv.addEventListener('pointerup', () => { state.dragTarget = null; });
+    cv.addEventListener('pointerleave', () => { state.cursor = null; updateReadouts(); });
+
+    function updateReadouts() {
+      $('oCount').textContent = String(state.charges.length);
+      const pt = state.showProbe ? state.probe : state.cursor;
+      $('oSrc').textContent = state.showProbe ? 'Próbatöltés (+q₀)' : (state.cursor ? 'Kurzor' : '—');
+      if (!pt || state.charges.length === 0) {
+        $('oE').textContent = '0,0 kN/C';
+        $('oF').textContent = '0,0 mN';
+        return;
+      }
+      const f = fieldAt(state.charges, pt.x, pt.y);
+      const Ek = f.E / 1000; // kN/C
+      const FmN = f.E * 1e-6 * 1000; // F for q0 = 1 µC in mN (= kN/C * 1e-3 * 1e3 = Ek)
+      $('oE').textContent = fmt(Ek, 1) + ' kN/C';
+      $('oF').textContent = fmt(FmN, 1) + ' mN';
+    }
+
+    function traceFieldLines(ctx) {
+      const seeds = [];
+      const hasPos = state.charges.some(c => c.q > 0);
+      const nLines = state.charges.length > 6 ? 6 : 10;
+      for (const c of state.charges) {
+        if ((hasPos && c.q > 0) || (!hasPos && c.q < 0)) {
+          const dir = c.q > 0 ? 1 : -1;
+          for (let k = 0; k < nLines; k++) {
+            const ang = (k / nLines) * Math.PI * 2 + 0.12;
+            seeds.push({ x: c.x + 0.16 * Math.cos(ang), y: c.y + 0.16 * Math.sin(ang), dir });
+          }
+        }
+      }
+
+      const maxX = (view.w / 2) / view.pxPerM + 0.5;
+      const maxY = (view.h / 2) / view.pxPerM + 0.5;
+      const step = 0.06;
+
+      ctx.save();
+      ctx.strokeStyle = 'rgba(71, 85, 105, 0.55)';
+      ctx.fillStyle = 'rgba(71, 85, 105, 0.75)';
+      ctx.lineWidth = 1.6;
+
+      for (const s of seeds) {
+        let x = s.x, y = s.y;
+        const pts = [toScreen(x, y)];
+        for (let iter = 0; iter < 180; iter++) {
+          const f1 = fieldAt(state.charges, x, y);
+          if (f1.E < 1e-3) break;
+          const dx1 = (f1.Ex / f1.E) * s.dir;
+          const dy1 = (f1.Ey / f1.E) * s.dir;
+          // RK2 midpoint
+          const f2 = fieldAt(state.charges, x + dx1 * step * 0.5, y + dy1 * step * 0.5);
+          if (f2.E < 1e-3) break;
+          x += (f2.Ex / f2.E) * s.dir * step;
+          y += (f2.Ey / f2.E) * s.dir * step;
+          pts.push(toScreen(x, y));
+
+          if (Math.abs(x) > maxX || Math.abs(y) > maxY) break;
+          let hit = false;
+          for (const c of state.charges) {
+            if (Math.hypot(x - c.x, y - c.y) < 0.14) { hit = true; break; }
+          }
+          if (hit) break;
+        }
+
+        if (pts.length < 3) continue;
+        ctx.beginPath();
+        ctx.moveTo(pts[0].sx, pts[0].sy);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].sx, pts[i].sy);
+        ctx.stroke();
+
+        // Midpoint directional arrow (always pointing along +E)
+        const mid = Math.floor(pts.length * 0.45);
+        if (mid > 0 && mid < pts.length - 1) {
+          const pA = s.dir > 0 ? pts[mid - 1] : pts[mid + 1];
+          const pB = s.dir > 0 ? pts[mid + 1] : pts[mid - 1];
+          const ang = Math.atan2(pB.sy - pA.sy, pB.sx - pA.sx);
+          const mx = pts[mid].sx, my = pts[mid].sy;
+          ctx.beginPath();
+          ctx.moveTo(mx + 6 * Math.cos(ang), my + 6 * Math.sin(ang));
+          ctx.lineTo(mx - 5 * Math.cos(ang - 0.55), my - 5 * Math.sin(ang - 0.55));
+          ctx.lineTo(mx - 5 * Math.cos(ang + 0.55), my - 5 * Math.sin(ang + 0.55));
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
+    function render() {
+      const { ctx, w, h } = setupCanvas(cv);
+      view = { cx: w / 2, cy: h / 2, pxPerM: Math.min(w / 6, h / 4), w, h };
+
+      ctx.clearRect(0, 0, w, h);
+
+      // Subtle 1 m background grid
+      ctx.strokeStyle = '#f1f5f9';
+      ctx.lineWidth = 1;
+      for (let gx = -4; gx <= 4; gx++) {
+        const x = toScreen(gx, 0).sx;
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+      }
+      for (let gy = -3; gy <= 3; gy++) {
+        const y = toScreen(0, gy).sy;
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      }
+
+      // Vector field grid
+      if (state.showGrid && state.charges.length > 0) {
+        const spacing = 42;
+        for (let sx = spacing / 2; sx < w; sx += spacing) {
+          for (let sy = spacing / 2; sy < h; sy += spacing) {
+            const wp = toWorld(sx, sy);
+            // Skip right on top of charges
+            if (state.charges.some(c => Math.hypot(wp.x - c.x, wp.y - c.y) < 0.24)) continue;
+            const f = fieldAt(state.charges, wp.x, wp.y);
+            if (f.E < 10) continue;
+            const alpha = Math.min(0.85, 0.18 + Math.log10(1 + f.E / 1500) * 0.45);
+            const len = 18;
+            const ux = f.Ex / f.E;
+            const uy = -f.Ey / f.E; // canvas y inverted
+            drawArrow(ctx, sx - ux * len * 0.4, sy - uy * len * 0.4, sx + ux * len * 0.6, sy + uy * len * 0.6, `rgba(0, 114, 178, ${alpha.toFixed(2)})`, '', 1.8);
+          }
+        }
+      }
+
+      // Field lines
+      if (state.showLines && state.charges.length > 0) {
+        traceFieldLines(ctx);
+      }
+
+      // Charges
+      for (const c of state.charges) {
+        const p = toScreen(c.x, c.y);
+        ctx.save();
+        ctx.fillStyle = c.q > 0 ? '#d55e00' : '#0072b2';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(p.sx, p.sy, 17, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 20px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(c.q > 0 ? '+' : '−', p.sx, p.sy + 1);
+        ctx.restore();
+      }
+
+      // Movable test charge +q0 and its Coulomb force vector F
+      if (state.showProbe) {
+        const ps = toScreen(state.probe.x, state.probe.y);
+        if (state.charges.length > 0) {
+          const f = fieldAt(state.charges, state.probe.x, state.probe.y);
+          if (f.E > 1) {
+            const len = Math.min(115, 22 + Math.log10(1 + f.E / 1000) * 42);
+            const ux = f.Ex / f.E;
+            const uy = -f.Ey / f.E;
+            drawArrow(ctx, ps.sx, ps.sy, ps.sx + ux * len, ps.sy + uy * len, '#009e73', 'F', 3.5);
+          }
+        }
+        ctx.save();
+        ctx.fillStyle = '#009e73';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(ps.sx, ps.sy, 11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 13px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('+q₀', ps.sx, ps.sy);
+        ctx.restore();
+      }
+
+      updateReadouts();
+    }
+
+    window.addEventListener('resize', render);
+    loadPreset('dipole');
+  </script>
+</body>
+</html>

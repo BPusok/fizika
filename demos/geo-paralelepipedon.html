@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Paralelepipedon (3D) – Geometria interaktív</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Paralelepipedon (3D)</h1>
+    <div class="toolbar">
+      <button type="button" id="preBox">Téglatest (90°, 0°)</button>
+      <button type="button" id="preSheared" class="active">Ferde test</button>
+      <button type="button" id="preRhomb">Romboéder (a=b=c)</button>
+      <button type="button" id="preExplode">Robbantott</button>
+      <button type="button" id="fsBtn" title="Teljes képernyő (F)">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv" class="orbit"></canvas>
+        <div class="overlay-hint" id="hint">Húzd a forgatáshoz · két ujjal nagyítás · kattints az értékekre kézi megadáshoz</div>
+        <div class="view-pills" aria-label="Nézetek">
+          <button type="button" class="vbtn active" data-view="3d">3D</button>
+          <button type="button" class="vbtn" data-view="front">Elölnézet</button>
+          <button type="button" class="vbtn" data-view="top">Felülnézet</button>
+        </div>
+      </div>
+
+      <div class="readouts">
+        <div class="stat"><span class="label">Magasság (m)</span><strong id="oM">–</strong></div>
+        <div class="stat"><span class="label">Alapterület (Tₐ)</span><strong id="oTa">–</strong></div>
+        <div class="stat"><span class="label">Felszín (A)</span><strong id="oA">–</strong></div>
+        <div class="stat"><span class="label">Térfogat (V)</span><strong id="oV">–</strong></div>
+        <div class="stat"><span class="label">Testátló (D)</span><strong id="oD">–</strong></div>
+        <div class="stat"><span class="label">Szögek (γ / θ)</span><strong id="oAng">–</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" id="tiltAnimBtn" class="primary">Dőlés animáció</button>
+        <button type="button" id="resetBtn">Alaphelyzet</button>
+      </div>
+
+      <div class="row">
+        <button type="button" id="spinBtn">Auto-forgatás</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="slExplode">Robbantott ábra</label>
+          <span class="val" id="vExplode">0%</span>
+        </div>
+        <input id="slExplode" type="range" min="0" max="100" step="1" value="0">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="slA"><span class="dot" style="background:var(--c-blue)"></span>a él</label>
+          <span class="val" id="vA">7,0 cm</span>
+        </div>
+        <input id="slA" type="range" min="2" max="10" step="0.5" value="7">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="slB"><span class="dot" style="background:var(--c-green)"></span>b él</label>
+          <span class="val" id="vB">5,0 cm</span>
+        </div>
+        <input id="slB" type="range" min="2" max="10" step="0.5" value="5">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="slC"><span class="dot" style="background:var(--c-orange)"></span>c él</label>
+          <span class="val" id="vC">6,0 cm</span>
+        </div>
+        <input id="slC" type="range" min="2" max="10" step="0.5" value="6">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="slGamma"><span class="dot" style="background:var(--c-blue)"></span>Alapszög (γ)</label>
+          <span class="val" id="vGamma">65°</span>
+        </div>
+        <input id="slGamma" type="range" min="35" max="90" step="1" value="65">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="slTheta"><span class="dot" style="background:var(--c-purple)"></span>Dőlésszög (θ)</label>
+          <span class="val" id="vTheta">22°</span>
+        </div>
+        <input id="slTheta" type="range" min="0" max="45" step="1" value="22">
+      </div>
+
+      <div class="part-toggles">
+        <label class="toggle-row"><input id="chkBaseTop" type="checkbox" checked><span><span class="dot" style="background:var(--c-blue)"></span>Alap / Fedő</span></label>
+        <label class="toggle-row"><input id="chkFrontBack" type="checkbox" checked><span><span class="dot" style="background:var(--c-orange)"></span>Elöl / Hátul</span></label>
+        <label class="toggle-row"><input id="chkSides" type="checkbox" checked><span><span class="dot" style="background:var(--c-green)"></span>Oldallapok</span></label>
+        <label class="toggle-row"><input id="chkVectors" type="checkbox" checked><span><span class="dot" style="background:var(--c-purple)"></span>Vektorok / m</span></label>
+      </div>
+
+      <details>
+        <summary>Képletek (paralelepipedon)</summary>
+        <div class="formulas">
+          <div><span class="c-blue">Tₐ</span> = a·b·sin(γ) &nbsp;|&nbsp; <span class="c-purple">m</span> = c·cos(θ)</div>
+          <div>V = <span class="c-blue">Tₐ</span>·<span class="c-purple">m</span> = |(a⃗ × b⃗) · c⃗|</div>
+          <div>A = 2·(|a⃗ × b⃗| + |a⃗ × c⃗| + |b⃗ × c⃗|)</div>
+          <div>D = |a⃗ + b⃗ + c⃗|</div>
+          <div>Téglatest esetén (γ = 90°, θ = 0°): V = a·b·c</div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>Szóköz</strong> dőlés animáció · <strong>R</strong> alaphelyzet · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      // --- Pure vector & parallelepiped geometry ---
+      const add = (u, v) => ({ x: u.x + v.x, y: u.y + v.y, z: u.z + v.z });
+      const sub = (u, v) => ({ x: u.x - v.x, y: u.y - v.y, z: u.z - v.z });
+      const scaleVec = (u, s) => ({ x: u.x * s, y: u.y * s, z: u.z * s });
+      const dot = (u, v) => u.x * v.x + u.y * v.y + u.z * v.z;
+      const cross = (u, v) => ({
+        x: u.y * v.z - u.z * v.y,
+        y: u.z * v.x - u.x * v.z,
+        z: u.x * v.y - u.y * v.x
+      });
+      const norm = (u) => Math.hypot(u.x, u.y, u.z);
+
+      function parallelepipedVectors(a, b, c, gammaDeg, thetaDeg) {
+        const gRad = gammaDeg * Math.PI / 180;
+        const tRad = thetaDeg * Math.PI / 180;
+        const aVec = { x: a, y: 0, z: 0 };
+        const bVec = { x: b * Math.cos(gRad), y: 0, z: b * Math.sin(gRad) };
+        const cVec = { x: c * Math.sin(tRad), y: c * Math.cos(tRad), z: 0 };
+        return { aVec, bVec, cVec, gRad, tRad };
+      }
+
+      function parallelepipedMetrics(a, b, c, gammaDeg, thetaDeg) {
+        const { aVec, bVec, cVec, gRad, tRad } = parallelepipedVectors(a, b, c, gammaDeg, thetaDeg);
+        const Ta = a * b * Math.sin(gRad);
+        const m = c * Math.cos(tRad);
+        const V = Math.abs(dot(cross(aVec, bVec), cVec));
+        const A = 2 * (norm(cross(aVec, bVec)) + norm(cross(aVec, cVec)) + norm(cross(bVec, cVec)));
+        const D = norm(add(add(aVec, bVec), cVec));
+        return { aVec, bVec, cVec, Ta, m, V, A, D };
+      }
+
+      function selfTest() {
+        const box = parallelepipedMetrics(3, 4, 5, 90, 0);
+        console.assert(Math.abs(box.V - 60) < 1e-9, 'Box V', box.V);
+        console.assert(Math.abs(box.A - 94) < 1e-9, 'Box A', box.A);
+        console.assert(Math.abs(box.D - Math.sqrt(50)) < 1e-9, 'Box D', box.D);
+
+        const sh = parallelepipedMetrics(6, 5, 4, 60, 30);
+        console.assert(Math.abs(sh.V - sh.Ta * sh.m) < 1e-9, 'Sheared V == Ta * m', sh.V, sh.Ta * sh.m);
+        console.assert(sh.A > 2 * (6 * 5 * Math.sin(Math.PI / 3)), 'Sheared A > 2*Ta', sh.A);
+      }
+      selfTest();
+
+      // --- DOM ---
+      const { $, fmt, setupCanvas, bindSlider, updateSliderFill, bindShortcuts, shadeColor, faceNormal, attachOrbit } = window.Phys;
+      const cv = $('cv');
+
+      const st = {
+        a: 7, b: 5, c: 6,
+        gamma: 65, theta: 22,
+        explode: 0,
+        yaw: 0.65, pitch: 0.42, zoom: 1,
+        autoSpin: false,
+        animTilt: null, // { from, to, start, dur }
+        showBaseTop: true, showFrontBack: true, showSides: true, showVectors: true
+      };
+
+      function project(x, y, z, cx, cy, scale) {
+        const cyaw = Math.cos(st.yaw), syaw = Math.sin(st.yaw);
+        const x1 = x * cyaw + z * syaw;
+        const z1 = -x * syaw + z * cyaw;
+        const cp = Math.cos(st.pitch), sp = Math.sin(st.pitch);
+        const y2 = y * cp - z1 * sp;
+        const z2 = y * sp + z1 * cp;
+        const dist = 46;
+        const persp = dist / (dist - z2);
+        return { sx: cx + x1 * scale * persp, sy: cy - y2 * scale * persp, z: z2 };
+      }
+
+      function drawArrow3D(ctx, p1, p2, color, lineWidth) {
+        const dx = p2.sx - p1.sx, dy = p2.sy - p1.sy;
+        const len = Math.hypot(dx, dy);
+        if (len < 3) return;
+        const ang = Math.atan2(dy, dx);
+        const head = Math.min(11, len * 0.35);
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = lineWidth;
+        ctx.beginPath();
+        ctx.moveTo(p1.sx, p1.sy);
+        ctx.lineTo(p2.sx, p2.sy);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(p2.sx, p2.sy);
+        ctx.lineTo(p2.sx - head * Math.cos(ang - 0.42), p2.sy - head * Math.sin(ang - 0.42));
+        ctx.lineTo(p2.sx - head * Math.cos(ang + 0.42), p2.sy - head * Math.sin(ang + 0.42));
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawTag(ctx, text, x, y, color) {
+        ctx.save();
+        ctx.font = 'bold 14px ui-monospace, Consolas, monospace';
+        const tw = ctx.measureText(text).width;
+        ctx.fillStyle = 'rgba(255,255,255,0.92)';
+        ctx.fillRect(x - tw / 2 - 4, y - 12, tw + 8, 18);
+        ctx.fillStyle = color;
+        ctx.textAlign = 'center';
+        ctx.fillText(text, x, y + 1);
+        ctx.restore();
+      }
+
+      function draw3D(ctx, w, h) {
+        ctx.clearRect(0, 0, w, h);
+
+        const { aVec, bVec, cVec } = parallelepipedVectors(st.a, st.b, st.c, st.gamma, st.theta);
+        const met = parallelepipedMetrics(st.a, st.b, st.c, st.gamma, st.theta);
+        const centroid = scaleVec(add(add(aVec, bVec), cVec), 0.5);
+
+        const v000 = sub({ x: 0, y: 0, z: 0 }, centroid);
+        const v100 = sub(aVec, centroid);
+        const v010 = sub(bVec, centroid);
+        const v110 = sub(add(aVec, bVec), centroid);
+        const v001 = sub(cVec, centroid);
+        const v101 = sub(add(aVec, cVec), centroid);
+        const v011 = sub(add(bVec, cVec), centroid);
+        const v111 = sub(add(add(aVec, bVec), cVec), centroid);
+
+        const maxSpan = Math.max(norm(add(add(aVec, bVec), cVec)), st.a, st.b, st.c) * (1 + st.explode * 0.45);
+        const scale = (Math.min(w, h) * 0.54 / Math.max(8, maxSpan)) * st.zoom;
+        const cx = w * 0.5, cy = h * 0.52;
+        const gap = st.explode * Math.max(2.6, Math.max(st.a, st.b, st.c) * 0.4);
+
+        const lx = 0.4, ly = 0.65, lz = 0.65;
+        const cyaw = Math.cos(st.yaw), syaw = Math.sin(st.yaw);
+        const cp = Math.cos(st.pitch), sp = Math.sin(st.pitch);
+        const rotN = (n) => {
+          const x1 = n.x * cyaw + n.z * syaw;
+          const z1 = -n.x * syaw + n.z * cyaw;
+          return { x: x1, y: n.y * cp - z1 * sp, z: n.y * sp + z1 * cp };
+        };
+
+        const faceSpecs = [
+          { show: st.showBaseTop, verts: [v000, v100, v110, v010], fill: '#0072b2', stroke: '#005587' },
+          { show: st.showBaseTop, verts: [v001, v011, v111, v101], fill: '#0072b2', stroke: '#005587' },
+          { show: st.showFrontBack, verts: [v000, v100, v101, v001], fill: '#d55e00', stroke: '#9a4000' },
+          { show: st.showFrontBack, verts: [v010, v110, v111, v011], fill: '#d55e00', stroke: '#9a4000' },
+          { show: st.showSides, verts: [v000, v010, v011, v001], fill: '#009e73', stroke: '#007354' },
+          { show: st.showSides, verts: [v100, v110, v111, v101], fill: '#009e73', stroke: '#007354' }
+        ];
+
+        const faces = [];
+        for (const fs of faceSpecs) {
+          if (!fs.show) continue;
+          const center = scaleVec(fs.verts.reduce((acc, v) => add(acc, v), { x: 0, y: 0, z: 0 }), 0.25);
+          let n = faceNormal(fs.verts[0], fs.verts[1], fs.verts[2]);
+          if (dot(n, center) < 0) n = scaleVec(n, -1);
+
+          const shifted = fs.verts.map(v => add(v, scaleVec(n, gap)));
+          const proj = shifted.map(v => project(v.x, v.y, v.z, cx, cy, scale));
+          const rn = rotN(n);
+          const lit = 0.64 + 0.38 * Math.abs(rn.x * lx + rn.y * ly + rn.z * lz);
+
+          faces.push({
+            pts: proj,
+            z: proj.reduce((s, p) => s + p.z, 0) * 0.25,
+            fill: shadeColor(fs.fill, lit),
+            stroke: fs.stroke,
+            alpha: st.showVectors ? 0.68 : 0.9
+          });
+        }
+
+        faces.sort((p, q) => p.z - q.z);
+
+        for (const f of faces) {
+          ctx.save();
+          ctx.globalAlpha = f.alpha;
+          ctx.fillStyle = f.fill;
+          ctx.strokeStyle = f.stroke;
+          ctx.lineWidth = 1.25;
+          ctx.beginPath();
+          f.pts.forEach((p, idx) => idx === 0 ? ctx.moveTo(p.sx, p.sy) : ctx.lineTo(p.sx, p.sy));
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        if (st.showVectors) {
+          const p0 = project(v000.x, v000.y, v000.z, cx, cy, scale);
+          const pA = project(v100.x, v100.y, v100.z, cx, cy, scale);
+          const pB = project(v010.x, v010.y, v010.z, cx, cy, scale);
+          const pC = project(v001.x, v001.y, v001.z, cx, cy, scale);
+          const foot3 = { x: v001.x, y: v000.y, z: v001.z };
+          const pFoot = project(foot3.x, foot3.y, foot3.z, cx, cy, scale);
+
+          // Vertical height m dashed drop-line from cVec tip to base plane
+          ctx.save();
+          ctx.strokeStyle = '#111111';
+          ctx.lineWidth = 2.4;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          ctx.moveTo(pC.sx, pC.sy);
+          ctx.lineTo(pFoot.sx, pFoot.sy);
+          ctx.stroke();
+
+          ctx.strokeStyle = 'rgba(17,17,17,0.45)';
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath();
+          ctx.moveTo(p0.sx, p0.sy);
+          ctx.lineTo(pFoot.sx, pFoot.sy);
+          ctx.stroke();
+          ctx.restore();
+
+          ctx.save();
+          ctx.fillStyle = '#111111';
+          ctx.beginPath();
+          ctx.arc(pFoot.sx, pFoot.sy, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+
+          drawArrow3D(ctx, p0, pA, '#0072b2', 3);
+          drawArrow3D(ctx, p0, pB, '#009e73', 3);
+          drawArrow3D(ctx, p0, pC, '#d55e00', 3);
+
+          drawTag(ctx, `a⃗ = ${fmt(st.a)}`, (p0.sx + pA.sx) * 0.5, (p0.sy + pA.sy) * 0.5 + 16, '#0072b2');
+          drawTag(ctx, `b⃗ = ${fmt(st.b)}`, (p0.sx + pB.sx) * 0.5 - 8, (p0.sy + pB.sy) * 0.5 + 16, '#009e73');
+          drawTag(ctx, `c⃗ = ${fmt(st.c)}`, (p0.sx + pC.sx) * 0.5 - 24, (p0.sy + pC.sy) * 0.5 - 6, '#d55e00');
+          drawTag(ctx, `m = ${fmt(met.m)}`, (pC.sx + pFoot.sx) * 0.5 + 28, (pC.sy + pFoot.sy) * 0.5, '#111111');
+        }
+      }
+
+      function updateReadouts() {
+        const met = parallelepipedMetrics(st.a, st.b, st.c, st.gamma, st.theta);
+        $('oM').textContent = `${fmt(met.m, 2)} cm`;
+        $('oTa').textContent = `${fmt(met.Ta, 1)} cm²`;
+        $('oA').textContent = `${fmt(met.A, 1)} cm²`;
+        $('oV').textContent = `${fmt(met.V, 1)} cm³`;
+        $('oD').textContent = `${fmt(met.D, 2)} cm`;
+        $('oAng').textContent = `${Math.round(st.gamma)}° / ${Math.round(st.theta)}°`;
+      }
+
+      function draw() {
+        const { ctx, w, h } = setupCanvas(cv);
+        draw3D(ctx, w, h);
+        updateReadouts();
+      }
+
+      function startTiltAnim(targetTheta) {
+        st.animTilt = {
+          from: st.theta,
+          to: targetTheta,
+          start: performance.now(),
+          dur: 1800
+        };
+        st.autoSpin = false;
+        $('spinBtn').textContent = 'Auto-forgatás';
+      }
+
+      attachOrbit(cv, st, draw, { onInteract: () => { st.autoSpin = false; st.animTilt = null; $('spinBtn').textContent = 'Auto-forgatás'; } });
+
+      function syncSliders() {
+        $('slA').value = st.a; $('vA').textContent = `${fmt(st.a)} cm`; updateSliderFill($('slA'));
+        $('slB').value = st.b; $('vB').textContent = `${fmt(st.b)} cm`; updateSliderFill($('slB'));
+        $('slC').value = st.c; $('vC').textContent = `${fmt(st.c)} cm`; updateSliderFill($('slC'));
+        $('slGamma').value = Math.round(st.gamma); $('vGamma').textContent = `${Math.round(st.gamma)}°`; updateSliderFill($('slGamma'));
+        $('slTheta').value = Math.round(st.theta); $('vTheta').textContent = `${Math.round(st.theta)}°`; updateSliderFill($('slTheta'));
+        $('slExplode').value = Math.round(st.explode * 100);
+        $('vExplode').textContent = `${Math.round(st.explode * 100)}%`; updateSliderFill($('slExplode'));
+      }
+
+      bindSlider('slExplode', 'vExplode', (v) => `${v}%`, (v) => { st.explode = v / 100; draw(); });
+      bindSlider('slA', 'vA', (v) => `${fmt(v)} cm`, (v) => { st.a = v; draw(); });
+      bindSlider('slB', 'vB', (v) => `${fmt(v)} cm`, (v) => { st.b = v; draw(); });
+      bindSlider('slC', 'vC', (v) => `${fmt(v)} cm`, (v) => { st.c = v; draw(); });
+      bindSlider('slGamma', 'vGamma', (v) => `${Math.round(v)}°`, (v) => { st.gamma = v; draw(); });
+      bindSlider('slTheta', 'vTheta', (v) => `${Math.round(v)}°`, (v) => { st.animTilt = null; st.theta = v; draw(); });
+
+      $('chkBaseTop').addEventListener('change', (e) => { st.showBaseTop = e.target.checked; draw(); });
+      $('chkFrontBack').addEventListener('change', (e) => { st.showFrontBack = e.target.checked; draw(); });
+      $('chkSides').addEventListener('change', (e) => { st.showSides = e.target.checked; draw(); });
+      $('chkVectors').addEventListener('change', (e) => { st.showVectors = e.target.checked; draw(); });
+
+      const setPresetActive = (id) => {
+        ['preBox', 'preSheared', 'preRhomb', 'preExplode'].forEach(k => $(k).classList.toggle('active', k === id));
+      };
+
+      $('preBox').addEventListener('click', () => {
+        st.animTilt = null;
+        st.a = 7; st.b = 5; st.c = 6; st.gamma = 90; st.theta = 0; st.explode = 0; st.zoom = 1;
+        st.yaw = 0.65; st.pitch = 0.42;
+        setPresetActive('preBox'); syncSliders(); draw();
+      });
+      $('preSheared').addEventListener('click', () => {
+        st.animTilt = null;
+        st.a = 7; st.b = 5; st.c = 6; st.gamma = 65; st.theta = 22; st.explode = 0; st.zoom = 1;
+        st.yaw = 0.65; st.pitch = 0.42;
+        setPresetActive('preSheared'); syncSliders(); draw();
+      });
+      $('preRhomb').addEventListener('click', () => {
+        st.animTilt = null;
+        st.a = 6; st.b = 6; st.c = 6; st.gamma = 65; st.theta = 22; st.explode = 0; st.zoom = 1;
+        st.yaw = 0.65; st.pitch = 0.42;
+        setPresetActive('preRhomb'); syncSliders(); draw();
+      });
+      $('preExplode').addEventListener('click', () => {
+        st.animTilt = null;
+        st.explode = 0.75;
+        setPresetActive('preExplode'); syncSliders(); draw();
+      });
+
+      const toggleTilt = () => startTiltAnim(st.theta < 18 ? 35 : 0);
+      $('tiltAnimBtn').addEventListener('click', toggleTilt);
+
+      $('spinBtn').addEventListener('click', () => {
+        st.autoSpin = !st.autoSpin;
+        $('spinBtn').textContent = st.autoSpin ? 'Megállít' : 'Auto-forgatás';
+      });
+
+      const resetAll = () => {
+        st.animTilt = null;
+        st.a = 7; st.b = 5; st.c = 6; st.gamma = 65; st.theta = 22;
+        st.yaw = 0.65; st.pitch = 0.42; st.zoom = 1; st.explode = 0; st.autoSpin = false;
+        $('spinBtn').textContent = 'Auto-forgatás';
+        setPresetActive('preSheared');
+        syncSliders(); draw();
+      };
+      $('resetBtn').addEventListener('click', resetAll);
+      bindShortcuts({ onPlay: toggleTilt, onReset: resetAll });
+
+      function tick(now) {
+        let dirty = false;
+        if (st.animTilt) {
+          const a = st.animTilt;
+          const raw = Math.min(1, (now - a.start) / a.dur);
+          const ease = raw < 0.5 ? 4 * raw * raw * raw : 1 - Math.pow(-2 * raw + 2, 3) / 2;
+          st.theta = a.from + (a.to - a.from) * ease;
+          $('slTheta').value = Math.round(st.theta);
+          $('vTheta').textContent = `${Math.round(st.theta)}°`;
+          updateSliderFill($('slTheta'));
+          if (raw >= 1) { st.theta = a.to; st.animTilt = null; }
+          dirty = true;
+        } else if (st.autoSpin) {
+          st.yaw += 0.012;
+          dirty = true;
+        }
+        if (dirty) draw();
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+
+      window.addEventListener('resize', draw);
+      syncSliders();
+      draw();
+    })();
+  </script>
+</body>
+</html>

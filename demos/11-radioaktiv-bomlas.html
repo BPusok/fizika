@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Radioaktív bomlás és felezési idő – Fizika demók</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Radioaktív bomlás és felezési idő</h1>
+    <div class="toolbar">
+      <button type="button" id="preFast">Gyors (T½ = 2 s)</button>
+      <button type="button" id="preMed">Közepes (T½ = 4 s)</button>
+      <button type="button" id="preSlow">Lassú (T½ = 8 s)</button>
+      <button type="button" id="fsBtn">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv"></canvas>
+      </div>
+      <div class="readouts">
+        <div class="stat"><span class="label">Eltelt idő t</span><strong id="outT">–</strong></div>
+        <div class="stat"><span class="label">Felezési idők t / T½</span><strong id="outRatio">–</strong></div>
+        <div class="stat"><span class="label">Megmaradt N</span><strong id="outN">–</strong></div>
+        <div class="stat"><span class="label">Elméleti N_elm</span><strong id="outNTh">–</strong></div>
+        <div class="stat"><span class="label">Aktivitás A</span><strong id="outAct">–</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" class="primary" id="playBtn">Szünet</button>
+        <button type="button" id="resetBtn">Újraindítás</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head"><span>Felezési idő T½</span><span class="val" id="vHalf"></span></div>
+        <input type="range" id="sHalf" min="1" max="10" step="0.5" value="4">
+      </div>
+      <div class="control">
+        <div class="control-head"><span>Kezdeti magszám N₀</span><span class="val" id="vN0"></span></div>
+        <input type="range" id="sN0" min="100" max="400" step="20" value="200">
+      </div>
+
+      <details>
+        <summary>Képletek</summary>
+        <div class="formulas">
+          <div>Bomlástörvény: <strong>N(t) = N₀ · 2^(−t / T½) = N₀ · e^(−λt)</strong></div>
+          <div>Bomlási állandó: <strong>λ = ln 2 / T½</strong></div>
+          <div>Aktivitás: <strong>A(t) = λ · N(t)</strong> (egysége: Bq = 1/s)</div>
+          <div>Bomlási valószínűség dt alatt: <strong>P = 1 − 2^(−dt / T½)</strong></div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>Szóköz</strong> indít/szünet · <strong>R</strong> újraindítás · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    'use strict';
+
+    // --- Pure physics ---
+    function theoreticalRemaining(n0, t, halfLife) {
+      return n0 * Math.pow(2, -t / halfLife);
+    }
+
+    function decayProbability(dt, halfLife) {
+      return 1 - Math.pow(2, -dt / halfLife);
+    }
+
+    function activityBq(n, halfLife) {
+      return (Math.LN2 / halfLife) * n;
+    }
+
+    function selfTest() {
+      console.assert(Math.abs(theoreticalRemaining(400, 5, 5) - 200) < 1e-9, 'N(T½) must equal N₀/2');
+      console.assert(Math.abs(theoreticalRemaining(400, 15, 5) - 50) < 1e-9, 'N(3·T½) must equal N₀/8');
+      console.assert(Math.abs(decayProbability(4, 4) - 0.5) < 1e-9, 'P(T½) must equal 0.5');
+    }
+    selfTest();
+
+    // --- DOM ---
+    const { $, fmt, setupCanvas, bindSlider, bindShortcuts } = Phys;
+    const cv = $('cv');
+    const state = { halfLife: 4, n0: 200, t: 0, playing: true };
+    let nuclei = []; // { active: bool, flash: number }
+    let history = []; // { t, n }
+    let remaining = 200;
+
+    function resetSim() {
+      state.t = 0;
+      remaining = state.n0;
+      nuclei = Array.from({ length: state.n0 }, () => ({ active: true, flash: 0 }));
+      history = [{ t: 0, n: state.n0 }];
+      updateReadouts();
+    }
+
+    function updateReadouts() {
+      const nth = theoreticalRemaining(state.n0, state.t, state.halfLife);
+      const act = activityBq(remaining, state.halfLife);
+      $('outT').textContent = fmt(state.t, 1) + ' s';
+      $('outRatio').textContent = fmt(state.t / state.halfLife, 2);
+      $('outN').textContent = remaining + ' db';
+      $('outNTh').textContent = fmt(nth, 1) + ' db';
+      $('outAct').textContent = fmt(act, 1) + ' Bq';
+    }
+
+    function applyPreset(halfLife) {
+      state.halfLife = halfLife;
+      $('sHalf').value = halfLife;
+      $('vHalf').textContent = fmt(halfLife, 1) + ' s';
+      resetSim();
+    }
+
+    bindSlider('sHalf', 'vHalf', (v) => fmt(v, 1) + ' s', (v) => { state.halfLife = v; resetSim(); });
+    bindSlider('sN0', 'vN0', (v) => v + ' db', (v) => { state.n0 = Math.round(v); resetSim(); });
+
+    $('preFast').addEventListener('click', () => applyPreset(2));
+    $('preMed').addEventListener('click', () => applyPreset(4));
+    $('preSlow').addEventListener('click', () => applyPreset(8));
+
+    function togglePlay() {
+      state.playing = !state.playing;
+      $('playBtn').textContent = state.playing ? 'Szünet' : 'Indít';
+    }
+    $('playBtn').addEventListener('click', togglePlay);
+    $('resetBtn').addEventListener('click', resetSim);
+    bindShortcuts({ onPlay: togglePlay, onReset: resetSim });
+
+    function step(dt) {
+      const maxT = state.halfLife * 5;
+      if (state.t >= maxT && remaining === 0) return;
+      state.t += dt;
+      const p = decayProbability(dt, state.halfLife);
+      let decayedNow = 0;
+      for (const nuc of nuclei) {
+        if (nuc.active) {
+          if (Math.random() < p) {
+            nuc.active = false;
+            nuc.flash = 0.28;
+            decayedNow++;
+          }
+        } else if (nuc.flash > 0) {
+          nuc.flash = Math.max(0, nuc.flash - dt);
+        }
+      }
+      remaining -= decayedNow;
+      const last = history[history.length - 1];
+      if (decayedNow > 0 || state.t - last.t >= 0.12) {
+        history.push({ t: state.t, n: remaining });
+      }
+      updateReadouts();
+    }
+
+    function draw() {
+      const { ctx, w, h } = setupCanvas(cv);
+      ctx.clearRect(0, 0, w, h);
+
+      const midX = Math.round(w * 0.46);
+      const pad = 20;
+
+      // --- Left half: Nuclei grid ---
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 15px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('Atommagok (kék: aktív, szürke: elbomlott)', pad, 26);
+
+      const gridX = pad;
+      const gridY = 44;
+      const gridW = midX - pad * 1.5;
+      const gridH = h - gridY - pad;
+      const cols = Math.ceil(Math.sqrt(state.n0 * (gridW / Math.max(1, gridH))));
+      const rows = Math.ceil(state.n0 / cols);
+      const cellW = gridW / cols;
+      const cellH = gridH / rows;
+      const rad = Math.max(3.5, Math.min(cellW, cellH) * 0.36);
+
+      for (let i = 0; i < nuclei.length; i++) {
+        const nuc = nuclei[i];
+        const cx = gridX + (i % cols + 0.5) * cellW;
+        const cy = gridY + (Math.floor(i / cols) + 0.5) * cellH;
+        if (nuc.active) {
+          ctx.fillStyle = '#0072b2';
+        } else if (nuc.flash > 0) {
+          ctx.fillStyle = '#d55e00';
+        } else {
+          ctx.fillStyle = '#cbd5e1';
+        }
+        ctx.beginPath();
+        ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (nuc.flash > 0) {
+          const prog = 1 - nuc.flash / 0.28;
+          ctx.strokeStyle = `rgba(213,94,0,${(1 - prog).toFixed(2)})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(cx, cy, rad + prog * 10, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+
+      // --- Right half: Live N(t) graph ---
+      const gx = midX + 38;
+      const gy = 48;
+      const gw = Math.max(120, w - gx - 24);
+      const gh = Math.max(120, h - gy - 44);
+      const tMax = Math.max(state.halfLife * 4.5, state.t * 1.05);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 15px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('Megmaradt magok N(t)', gx, 26);
+
+      const xOf = (t) => gx + (t / tMax) * gw;
+      const yOf = (n) => gy + gh - (n / state.n0) * gh;
+
+      // Gridlines at k * T½ and N₀ / 2^k
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 1;
+      ctx.font = '13px system-ui, sans-serif';
+      ctx.fillStyle = '#475569';
+      for (let k = 1; k <= 4; k++) {
+        const tk = k * state.halfLife;
+        if (tk <= tMax) {
+          const xx = xOf(tk);
+          ctx.beginPath(); ctx.moveTo(xx, gy); ctx.lineTo(xx, gy + gh); ctx.stroke();
+          ctx.textAlign = 'center';
+          ctx.fillText(k === 1 ? 'T½' : `${k}T½`, xx, gy + gh + 18);
+        }
+      }
+      for (const frac of [0.5, 0.25, 0.125]) {
+        const yy = yOf(state.n0 * frac);
+        ctx.beginPath(); ctx.moveTo(gx, yy); ctx.lineTo(gx + gw, yy); ctx.stroke();
+        ctx.textAlign = 'right';
+        ctx.fillText(Math.round(state.n0 * frac), gx - 6, yy + 4);
+      }
+      ctx.textAlign = 'right';
+      ctx.fillText(state.n0, gx - 6, gy + 5);
+      ctx.fillText('0', gx - 6, gy + gh + 4);
+
+      // Axes
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(gx, gy);
+      ctx.lineTo(gx, gy + gh);
+      ctx.lineTo(gx + gw, gy + gh);
+      ctx.stroke();
+
+      // Theoretical curve N₀ · 2^(-t/T½)
+      ctx.strokeStyle = '#d55e00';
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      for (let i = 0; i <= 120; i++) {
+        const tt = (i / 120) * tMax;
+        const xx = xOf(tt);
+        const yy = yOf(theoreticalRemaining(state.n0, tt, state.halfLife));
+        if (i === 0) ctx.moveTo(xx, yy);
+        else ctx.lineTo(xx, yy);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Stochastic measured curve
+      ctx.strokeStyle = '#0072b2';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      for (let i = 0; i < history.length; i++) {
+        const xx = xOf(history[i].t);
+        const yy = yOf(history[i].n);
+        if (i === 0) ctx.moveTo(xx, yy);
+        else ctx.lineTo(xx, yy);
+      }
+      ctx.stroke();
+
+      // Current point dot
+      const curX = xOf(state.t);
+      const curY = yOf(remaining);
+      ctx.fillStyle = '#0072b2';
+      ctx.beginPath();
+      ctx.arc(curX, curY, 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Legend
+      ctx.font = 'bold 14px system-ui, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#0072b2';
+      ctx.fillText('— Szimulált N(t)', gx + gw, gy + 16);
+      ctx.fillStyle = '#d55e00';
+      ctx.fillText('--- Elméleti N₀·2^(−t/T½)', gx + gw, gy + 36);
+    }
+
+    let lastT = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastT) / 1000);
+      lastT = now;
+      if (state.playing) step(dt);
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    resetSim();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

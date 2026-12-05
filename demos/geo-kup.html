@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kúp és csonkakúp (3D) – Geometria interaktív</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Kúp és csonkakúp (3D)</h1>
+    <div class="toolbar">
+      <button type="button" id="preCone">Teljes kúp</button>
+      <button type="button" id="preFrustum" class="active">Csonkakúp</button>
+      <button type="button" id="preExplode">Robbantott</button>
+      <button type="button" id="preUnfold">3D kiterítés</button>
+      <button type="button" id="fsBtn" title="Teljes képernyő (F)">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv" class="orbit"></canvas>
+        <div class="overlay-hint" id="hint">Húzd a forgatáshoz · két ujjal nagyítás · kattints az értékekre kézi megadáshoz</div>
+        <div class="view-pills" aria-label="Nézetek">
+          <button type="button" class="vbtn active" data-view="3d">3D</button>
+          <button type="button" class="vbtn" data-view="front">Elölnézet</button>
+          <button type="button" class="vbtn" data-view="top">Felülnézet</button>
+        </div>
+      </div>
+
+      <div class="readouts">
+        <div class="stat"><span class="label">Alkotó (a)</span><strong id="oA">–</strong></div>
+        <div class="stat"><span class="label">Alsó alap (Tₐ)</span><strong id="oTa">–</strong></div>
+        <div class="stat"><span class="label">Felső fedő (Tf)</span><strong id="oTf">–</strong></div>
+        <div class="stat"><span class="label">Palást (P)</span><strong id="oP">–</strong></div>
+        <div class="stat"><span class="label">Felszín (A)</span><strong id="oFelszin">–</strong></div>
+        <div class="stat"><span class="label">Térfogat (V)</span><strong id="oV">–</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" id="unfoldAnimBtn" class="primary">Kiterítés animáció</button>
+        <button type="button" id="resetBtn">Alaphelyzet</button>
+      </div>
+
+      <div class="row">
+        <button type="button" id="spinBtn">Auto-forgatás</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="slUnfold">3D Kiterítés</label>
+          <span class="val" id="vUnfold">0%</span>
+        </div>
+        <input id="slUnfold" type="range" min="0" max="100" step="1" value="0">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="slExplode">Robbantott ábra</label>
+          <span class="val" id="vExplode">0%</span>
+        </div>
+        <input id="slExplode" type="range" min="0" max="100" step="1" value="0">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="slR"><span class="dot" style="background:var(--c-blue)"></span>Alsó sugár (R)</label>
+          <span class="val" id="vR">6,0 cm</span>
+        </div>
+        <input id="slR" type="range" min="2" max="10" step="0.5" value="6">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="slr"><span class="dot" style="background:var(--c-green)"></span>Felső sugár (r)</label>
+          <span class="val" id="vr">3,0 cm</span>
+        </div>
+        <input id="slr" type="range" min="0" max="9" step="0.5" value="3">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="slM"><span class="dot" style="background:var(--c-purple)"></span>Magasság (m)</label>
+          <span class="val" id="vM">8,0 cm</span>
+        </div>
+        <input id="slM" type="range" min="2" max="14" step="0.5" value="8">
+      </div>
+
+      <div class="part-toggles">
+        <label class="toggle-row"><input id="chkBase" type="checkbox" checked><span><span class="dot" style="background:var(--c-blue)"></span>Alaplap</span></label>
+        <label class="toggle-row"><input id="chkMantle" type="checkbox" checked><span><span class="dot" style="background:var(--c-orange)"></span>Palást</span></label>
+        <label class="toggle-row"><input id="chkTop" type="checkbox" checked><span><span class="dot" style="background:var(--c-green)"></span>Fedőlap</span></label>
+        <label class="toggle-row"><input id="chkSection" type="checkbox" checked><span><span class="dot" style="background:var(--c-purple)"></span>Alkotó / m</span></label>
+      </div>
+
+      <details>
+        <summary>Képletek (kúp és csonkakúp)</summary>
+        <div class="formulas">
+          <div><span class="c-purple">a</span> = √(<span class="c-purple">m</span>² + (<span class="c-blue">R</span> − <span class="c-green">r</span>)²)</div>
+          <div><span class="c-blue">Tₐ</span> = π·<span class="c-blue">R</span>² &nbsp;|&nbsp; <span class="c-green">Tf</span> = π·<span class="c-green">r</span>²</div>
+          <div><span class="c-orange">P</span> = π·(<span class="c-blue">R</span> + <span class="c-green">r</span>)·<span class="c-purple">a</span></div>
+          <div>A = <span class="c-blue">Tₐ</span> + <span class="c-green">Tf</span> + <span class="c-orange">P</span></div>
+          <div>V = (π·<span class="c-purple">m</span> / 3)·(<span class="c-blue">R</span>² + <span class="c-blue">R</span>·<span class="c-green">r</span> + <span class="c-green">r</span>²)</div>
+          <div>φ = 360°·|<span class="c-blue">R</span> − <span class="c-green">r</span>| / <span class="c-purple">a</span></div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>Szóköz</strong> kiterítés · <strong>R</strong> alaphelyzet · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      // --- Pure geometry & isometric 3D unrolling ---
+      function frustumMetrics(R, r, m) {
+        const dr = Math.abs(R - r);
+        const a = Math.hypot(m, dr);
+        const Ta = Math.PI * R * R;
+        const Tf = Math.PI * r * r;
+        const P = Math.PI * (R + r) * a;
+        const A = Ta + Tf + P;
+        const V = (Math.PI * m / 3) * (R * R + R * r + r * r);
+        const isCylinder = dr < 1e-4;
+        const phiRad = isCylinder ? 0 : (2 * Math.PI * dr) / a;
+        const phiDeg = phiRad * 180 / Math.PI;
+        return { a, Ta, Tf, P, A, V, phiRad, phiDeg, isCylinder };
+      }
+
+      // Isometric 3D unrolling of a cone/frustum mantle for u in [0, 1].
+      // s in [-0.5, 0.5] (0 = stationary center generatrix), t in [0, 1] (0 = bottom, 1 = top).
+      // Anchors center generatrix at x = 0, z = 0 and tilts flat into XY plane at u = 1.
+      function mantlePoint(R, r, m, u, s, t) {
+        const a = Math.hypot(m, R - r);
+        const dr = R - r;
+        const phiFlat = (2 * Math.PI * Math.abs(dr)) / a;
+        // Wrap angle smoothly decreases from 2*pi (closed) to phiFlat (flat plane)
+        const omega = 2 * Math.PI * (1 - u) + phiFlat * u;
+        const beta0 = Math.asin(Math.max(-1, Math.min(1, dr / a))); // signed half-apex angle
+
+        let x, y, z;
+        if (omega < 1e-5) {
+          // Flat cylinder limit (R == r, u -> 1): pure rectangle in XY plane
+          x = s * 2 * Math.PI * R;
+          y = (t - 0.5) * m;
+          z = 0;
+          return { x, y, z };
+        }
+
+        const k = (2 * Math.PI) / omega; // radius expansion factor >= 1
+        const sinBeta = Math.max(-1, Math.min(1, k * (dr / a)));
+        const cosBeta = Math.sqrt(Math.max(0, 1 - sinBeta * sinBeta));
+        const R_u = R * k;
+        const r_u = r * k;
+        const m_u = a * cosBeta;
+        const rad = R_u * (1 - t) + r_u * t;
+        const theta = s * omega;
+
+        // Point on intermediate partial cone, shifted so center generatrix bottom is at z = -R (closed) -> 0 (flat)
+        const x0 = rad * Math.sin(theta);
+        const y0 = (t - 0.5) * m_u;
+        // Shift Z so the center generatrix (theta=0) stays near z = -R*(1-u)
+        const zRef = R_u * (1 - t) + r_u * t; // = rad at theta=0
+        const zCenter = R_u - rad * Math.cos(theta);
+        // At u=0: zCenter = R - rad*cos(theta), center bottom (t=0,theta=0) is 0; shift by -R*(1-u) to center cone on origin
+        const zRaw = zCenter - t * (R_u - r_u); // Wait: let's keep exact cone geometry around center generatrix!
+        // Exact cone coordinates in local frame where cone axis is Y, center generatrix is at theta=0 (z = -rad):
+        // Bottom center generatrix point is (0, -m_u/2, -R_u). Shift by +R_u in z so it sits at (0, -m_u/2, 0).
+        const lx = rad * Math.sin(theta);
+        const ly = (t - 0.5) * m_u;
+        const lz = R_u - rad * Math.cos(theta); // at theta=0, t=0: lz=0; at theta=0, t=1: lz = R_u - r_u = a * sinBeta
+
+        // Rotate around X-axis so the center generatrix (0, a*cosBeta, a*sinBeta) tilts smoothly to upright (0, a, 0) as u->1!
+        // Angle of center generatrix from vertical Y-axis is beta = asin(sinBeta).
+        // At u=0, tilt = 0 (natural cone); at u=1, tilt = beta (flat in XY plane!).
+        const beta = Math.asin(sinBeta);
+        const tilt = u * beta; // smooth tilt to upright plane
+        const ct = Math.cos(tilt), st = Math.sin(tilt);
+        // Rotate around pivot (0, -m_u/2, 0)
+        const py = ly + 0.5 * m_u;
+        const ry = py * ct + lz * st - 0.5 * (m_u * ct + (R_u - r_u) * st);
+        const rz = -py * st + lz * ct - R * (1 - u);
+
+        return { x: lx, y: ry, z: rz };
+      }
+
+      // Compute hinged base/top disk point in 3D during unrolling (u in [0,1])
+      function diskPoint(R, r, m, u, isTop, ang, explodeGap) {
+        // Closed disk sits in XZ plane at y = +-m/2.
+        // As u -> 1, hinge angle goes 0 -> pi/2 around the tangent line at the center generatrix (theta=0, x=0, z=-rad)!
+        const rad = isTop ? r : R;
+        const pCenter = mantlePoint(R, r, m, u, 0, isTop ? 1 : 0);
+        // Local circle relative to hinge contact point (0, 0, 0):
+        // At u=0, circle extends in +z from 0 to 2*rad (since center generatrix is at -rad, disk center is at +rad in +z).
+        const cx = rad * Math.sin(ang);
+        const cz = rad * (1 - Math.cos(ang)); // 0 at contact point (ang=0), 2*rad opposite
+        // Hinge rotation around X axis: bottom swings down (-y), top swings up (+y)
+        const hinge = u * (Math.PI / 2);
+        const sign = isTop ? 1 : -1;
+        const dy = sign * cz * Math.sin(hinge) + sign * explodeGap;
+        const dz = cz * Math.cos(hinge);
+        return { x: pCenter.x + cx, y: pCenter.y + dy, z: pCenter.z + dz };
+      }
+
+      function selfTest() {
+        const cone = frustumMetrics(3, 0, 4);
+        console.assert(Math.abs(cone.a - 5) < 1e-9, 'Cone a', cone.a);
+        console.assert(Math.abs(cone.P - 15 * Math.PI) < 1e-9, 'Cone P', cone.P);
+        console.assert(Math.abs(cone.V - 12 * Math.PI) < 1e-9, 'Cone V', cone.V);
+        console.assert(Math.abs(cone.phiDeg - 216) < 1e-9, 'Cone phi', cone.phiDeg);
+
+        const fr = frustumMetrics(6, 3, 4);
+        console.assert(Math.abs(fr.a - 5) < 1e-9, 'Frustum a', fr.a);
+        console.assert(Math.abs(fr.P - 45 * Math.PI) < 1e-9, 'Frustum P', fr.P);
+        console.assert(Math.abs(fr.V - 84 * Math.PI) < 1e-9, 'Frustum V', fr.V);
+
+        // Verify isometric unrolling preserves slant height a and bottom arc length 2*pi*R at u=0, 0.5, 1
+        for (const u of [0, 0.5, 1]) {
+          const pBot = mantlePoint(6, 3, 4, u, 0.25, 0);
+          const pTop = mantlePoint(6, 3, 4, u, 0.25, 1);
+          const slant = Math.hypot(pTop.x - pBot.x, pTop.y - pBot.y, pTop.z - pBot.z);
+          console.assert(Math.abs(slant - 5) < 1e-6, 'Slant length not preserved at u=' + u, slant);
+        }
+        // Flatness check at u=1: all mantle points lie in z = 0 plane
+        const pFlat1 = mantlePoint(6, 3, 4, 1, -0.5, 0);
+        const pFlat2 = mantlePoint(6, 3, 4, 1, 0.5, 1);
+        console.assert(Math.abs(pFlat1.z) < 1e-6 && Math.abs(pFlat2.z) < 1e-6, 'Flat plane z=0', pFlat1.z, pFlat2.z);
+
+        // Cylinder unrolling edge case
+        const pCyl = mantlePoint(5, 5, 10, 1, 0.5, 1);
+        console.assert(Math.abs(pCyl.x - Math.PI * 5) < 1e-4 && Math.abs(pCyl.y - 5) < 1e-4, 'Cylinder flat', pCyl);
+      }
+      selfTest();
+
+      // --- DOM ---
+      const { $, fmt, setupCanvas, bindSlider, updateSliderFill, bindShortcuts, shadeColor, faceNormal, attachOrbit } = window.Phys;
+      const cv = $('cv');
+
+      const st = {
+        R: 6, r: 3, m: 8,
+        explode: 0,
+        unfold: 0,
+        yaw: 0.65, pitch: 0.42, zoom: 1,
+        autoSpin: false,
+        animUnfold: null, // { from, to, start, dur }
+        showBase: true, showMantle: true, showTop: true, showSection: true
+      };
+
+      const SEGS = 48;
+
+      function project(x, y, z, cx, cy, scale) {
+        const cyaw = Math.cos(st.yaw), syaw = Math.sin(st.yaw);
+        const x1 = x * cyaw + z * syaw;
+        const z1 = -x * syaw + z * cyaw;
+        const cp = Math.cos(st.pitch), sp = Math.sin(st.pitch);
+        const y2 = y * cp - z1 * sp;
+        const z2 = y * sp + z1 * cp;
+        const dist = 46;
+        const persp = dist / (dist - z2);
+        return { sx: cx + x1 * scale * persp, sy: cy - y2 * scale * persp, z: z2 };
+      }
+
+      function draw3D(ctx, w, h) {
+        // Clear so CSS Swiss dot-grid shows cleanly underneath
+        ctx.clearRect(0, 0, w, h);
+
+        const met = frustumMetrics(st.R, st.r, st.m);
+        const spread = st.unfold * Math.min(24, Math.PI * st.R * 0.7);
+        const maxDim = Math.max(st.R * 2 + spread, st.m * (1 + st.explode * 1.1) + st.unfold * (st.R + st.r) * 1.5);
+        const scale = (Math.min(w, h) * 0.5 / Math.max(9, maxDim)) * st.zoom;
+        const cx = w * 0.5, cy = h * 0.52;
+        const gap = st.explode * Math.max(3.5, st.m * 0.5);
+
+        const lx = 0.4, ly = 0.65, lz = 0.65;
+        const cyaw = Math.cos(st.yaw), syaw = Math.sin(st.yaw);
+        const cp = Math.cos(st.pitch), sp = Math.sin(st.pitch);
+        const rotN = (n) => {
+          const x1 = n.x * cyaw + n.z * syaw;
+          const z1 = -n.x * syaw + n.z * cyaw;
+          return { x: x1, y: n.y * cp - z1 * sp, z: n.y * sp + z1 * cp };
+        };
+
+        const faces = [];
+
+        // 1. Bottom base disk (hinges down during unrolling, shifts down during explode)
+        if (st.showBase) {
+          const pts3 = [];
+          for (let i = 0; i < SEGS; i++) {
+            pts3.push(diskPoint(st.R, st.r, st.m, st.unfold, false, (i / SEGS) * Math.PI * 2, gap));
+          }
+          const proj = pts3.map(p => project(p.x, p.y, p.z, cx, cy, scale));
+          const rn = rotN(faceNormal(pts3[0], pts3[8], pts3[16]));
+          const lit = 0.72 + 0.28 * Math.abs(rn.x * lx + rn.y * ly + rn.z * lz);
+          faces.push({
+            pts: proj,
+            z: proj.reduce((s, p) => s + p.z, 0) / SEGS,
+            fill: shadeColor('#0072b2', lit),
+            stroke: '#005587',
+            alpha: (st.showSection && st.unfold < 0.05) ? 0.72 : 0.9
+          });
+        }
+
+        // 2. Top cap disk (if r > 0)
+        if (st.showTop && st.r > 0) {
+          const pts3 = [];
+          for (let i = 0; i < SEGS; i++) {
+            pts3.push(diskPoint(st.R, st.r, st.m, st.unfold, true, (i / SEGS) * Math.PI * 2, gap));
+          }
+          const proj = pts3.map(p => project(p.x, p.y, p.z, cx, cy, scale));
+          const rn = rotN(faceNormal(pts3[0], pts3[8], pts3[16]));
+          const lit = 0.74 + 0.26 * Math.abs(rn.x * lx + rn.y * ly + rn.z * lz);
+          faces.push({
+            pts: proj,
+            z: proj.reduce((s, p) => s + p.z, 0) / SEGS,
+            fill: shadeColor('#009e73', lit),
+            stroke: '#007354',
+            alpha: (st.showSection && st.unfold < 0.05) ? 0.78 : 0.92
+          });
+        }
+
+        // 3. Mantle quads (isometric 3D unrolling!)
+        if (st.showMantle) {
+          for (let i = 0; i < SEGS; i++) {
+            const s0 = -0.5 + i / SEGS;
+            const s1 = -0.5 + (i + 1) / SEGS;
+            const q0 = mantlePoint(st.R, st.r, st.m, st.unfold, s0, 0);
+            const q1 = mantlePoint(st.R, st.r, st.m, st.unfold, s1, 0);
+            const q2 = mantlePoint(st.R, st.r, st.m, st.unfold, s1, 1);
+            const q3 = mantlePoint(st.R, st.r, st.m, st.unfold, s0, 1);
+            const p0 = project(q0.x, q0.y, q0.z, cx, cy, scale);
+            const p1 = project(q1.x, q1.y, q1.z, cx, cy, scale);
+            const p2 = project(q2.x, q2.y, q2.z, cx, cy, scale);
+            const p3 = project(q3.x, q3.y, q3.z, cx, cy, scale);
+            const rn = rotN(faceNormal(q0, q1, q2));
+            const lit = 0.62 + 0.42 * Math.abs(rn.x * lx + rn.y * ly + rn.z * lz);
+            faces.push({
+              pts: [p0, p1, p2, p3],
+              z: (p0.z + p1.z + p2.z + p3.z) * 0.25,
+              fill: shadeColor('#d55e00', lit),
+              stroke: 'rgba(120,45,0,0.22)',
+              alpha: (st.showSection && st.unfold < 0.05) ? 0.56 : 0.9
+            });
+          }
+        }
+
+        faces.sort((a, b) => a.z - b.z);
+
+        for (const f of faces) {
+          ctx.save();
+          ctx.globalAlpha = f.alpha;
+          ctx.fillStyle = f.fill;
+          ctx.strokeStyle = f.stroke;
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          f.pts.forEach((p, idx) => idx === 0 ? ctx.moveTo(p.sx, p.sy) : ctx.lineTo(p.sx, p.sy));
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Axial cross-section (m, R, r, a) when closed
+        if (st.showSection && st.unfold < 0.08) {
+          const halfM = st.m / 2;
+          const oBot = project(0, -halfM, 0, cx, cy, scale);
+          const oTop = project(0, halfM, 0, cx, cy, scale);
+          const eBot = project(st.R, -halfM, 0, cx, cy, scale);
+          const eTop = project(st.r, halfM, 0, cx, cy, scale);
+          const drop = project(st.r, -halfM, 0, cx, cy, scale);
+
+          ctx.save();
+          ctx.fillStyle = 'rgba(204, 121, 167, 0.22)';
+          ctx.beginPath();
+          ctx.moveTo(drop.sx, drop.sy); ctx.lineTo(eBot.sx, eBot.sy); ctx.lineTo(eTop.sx, eTop.sy);
+          ctx.closePath(); ctx.fill();
+
+          ctx.strokeStyle = '#111111'; ctx.lineWidth = 2.5; ctx.setLineDash([5, 4]);
+          ctx.beginPath(); ctx.moveTo(oBot.sx, oBot.sy); ctx.lineTo(oTop.sx, oTop.sy); ctx.stroke();
+
+          ctx.setLineDash([]); ctx.strokeStyle = '#cc79a7'; ctx.lineWidth = 3.2;
+          ctx.beginPath(); ctx.moveTo(eBot.sx, eBot.sy); ctx.lineTo(eTop.sx, eTop.sy); ctx.stroke();
+
+          ctx.strokeStyle = '#0072b2'; ctx.lineWidth = 2.8;
+          ctx.beginPath(); ctx.moveTo(oBot.sx, oBot.sy); ctx.lineTo(eBot.sx, eBot.sy); ctx.stroke();
+          if (st.r > 0) {
+            ctx.strokeStyle = '#009e73'; ctx.lineWidth = 2.8;
+            ctx.beginPath(); ctx.moveTo(oTop.sx, oTop.sy); ctx.lineTo(eTop.sx, eTop.sy); ctx.stroke();
+          }
+
+          const tag = (text, x, y, color) => {
+            ctx.font = 'bold 14px ui-monospace, Consolas, monospace';
+            const tw = ctx.measureText(text).width;
+            ctx.fillStyle = 'rgba(255,255,255,0.92)';
+            ctx.fillRect(x - tw / 2 - 4, y - 12, tw + 8, 18);
+            ctx.fillStyle = color;
+            ctx.textAlign = 'center';
+            ctx.fillText(text, x, y + 1);
+          };
+          tag(`m=${fmt(st.m)}`, (oBot.sx + oTop.sx) / 2 - 30, (oBot.sy + oTop.sy) / 2, '#111111');
+          tag(`a=${fmt(met.a)}`, (eBot.sx + eTop.sx) / 2 + 32, (eBot.sy + eTop.sy) / 2, '#9d174d');
+          tag(`R=${fmt(st.R)}`, (oBot.sx + eBot.sx) / 2, (oBot.sy + eBot.sy) / 2 + 18, '#0072b2');
+          if (st.r > 0) tag(`r=${fmt(st.r)}`, (oTop.sx + eTop.sx) / 2, (oTop.sy + eTop.sy) / 2 - 14, '#009e73');
+          ctx.restore();
+        }
+
+        // Unfolded sector angle info badge in top-right when unfolding
+        if (st.unfold > 0.1) {
+          ctx.save();
+          ctx.font = 'bold 14px ui-monospace, Consolas, monospace';
+          ctx.fillStyle = '#111111';
+          ctx.textAlign = 'right';
+          const info = met.isCylinder
+            ? `Kiterítés: ${Math.round(st.unfold * 100)}% · téglalap (${fmt(2 * Math.PI * st.R)} × ${fmt(st.m)} cm)`
+            : `Kiterítés: ${Math.round(st.unfold * 100)}% · φ = ${fmt(met.phiDeg)}° · a = ${fmt(met.a)} cm`;
+          ctx.fillText(info, w - 16, 26);
+          ctx.restore();
+        }
+      }
+
+      function updateReadouts() {
+        const m = frustumMetrics(st.R, st.r, st.m);
+        $('oA').textContent = `${fmt(m.a, 2)} cm`;
+        $('oTa').textContent = `${fmt(m.Ta, 1)} cm²`;
+        $('oTf').textContent = st.r > 0 ? `${fmt(m.Tf, 1)} cm²` : '0 cm²';
+        $('oP').textContent = `${fmt(m.P, 1)} cm²`;
+        $('oFelszin').textContent = `${fmt(m.A, 1)} cm²`;
+        $('oV').textContent = `${fmt(m.V, 1)} cm³`;
+      }
+
+      function draw() {
+        const { ctx, w, h } = setupCanvas(cv);
+        draw3D(ctx, w, h);
+        updateReadouts();
+      }
+
+      // --- Smooth 3D unrolling animation ---
+      function startUnfoldAnim(target) {
+        st.animUnfold = {
+          from: st.unfold,
+          to: target,
+          fromYaw: st.yaw,
+          fromPitch: st.pitch,
+          // Smoothly face camera frontally when fully unrolling so the flat net is clearly visible
+          toYaw: target > 0.5 ? 0 : 0.65,
+          toPitch: target > 0.5 ? 0.12 : 0.42,
+          start: performance.now(),
+          dur: 2000
+        };
+        st.autoSpin = false;
+        $('spinBtn').textContent = 'Auto-forgatás';
+      }
+
+      attachOrbit(cv, st, draw, { onInteract: () => { st.autoSpin = false; st.animUnfold = null; $('spinBtn').textContent = 'Auto-forgatás'; } });
+
+      function syncSliders() {
+        $('slR').value = st.R; $('vR').textContent = `${fmt(st.R)} cm`; updateSliderFill($('slR'));
+        $('slr').value = st.r; $('vr').textContent = `${fmt(st.r)} cm`; updateSliderFill($('slr'));
+        $('slM').value = st.m; $('vM').textContent = `${fmt(st.m)} cm`; updateSliderFill($('slM'));
+        $('slExplode').value = Math.round(st.explode * 100);
+        $('vExplode').textContent = `${Math.round(st.explode * 100)}%`; updateSliderFill($('slExplode'));
+        $('slUnfold').value = Math.round(st.unfold * 100);
+        $('vUnfold').textContent = `${Math.round(st.unfold * 100)}%`; updateSliderFill($('slUnfold'));
+      }
+
+      bindSlider('slUnfold', 'vUnfold', (v) => `${v}%`, (v) => { st.animUnfold = null; st.unfold = v / 100; draw(); });
+      bindSlider('slExplode', 'vExplode', (v) => `${v}%`, (v) => { st.explode = v / 100; draw(); });
+      bindSlider('slR', 'vR', (v) => `${fmt(v)} cm`, (v) => { st.R = v; draw(); });
+      bindSlider('slr', 'vr', (v) => `${fmt(v)} cm`, (v) => { st.r = v; draw(); });
+      bindSlider('slM', 'vM', (v) => `${fmt(v)} cm`, (v) => { st.m = v; draw(); });
+
+      $('chkBase').addEventListener('change', (e) => { st.showBase = e.target.checked; draw(); });
+      $('chkMantle').addEventListener('change', (e) => { st.showMantle = e.target.checked; draw(); });
+      $('chkTop').addEventListener('change', (e) => { st.showTop = e.target.checked; draw(); });
+      $('chkSection').addEventListener('change', (e) => { st.showSection = e.target.checked; draw(); });
+
+      const setPresetActive = (id) => {
+        ['preCone', 'preFrustum', 'preExplode', 'preUnfold'].forEach(k => $(k).classList.toggle('active', k === id));
+      };
+
+      $('preCone').addEventListener('click', () => {
+        st.animUnfold = null;
+        st.R = 6; st.r = 0; st.m = 9; st.explode = 0; st.unfold = 0; st.zoom = 1;
+        st.yaw = 0.65; st.pitch = 0.42;
+        setPresetActive('preCone'); syncSliders(); draw();
+      });
+      $('preFrustum').addEventListener('click', () => {
+        st.animUnfold = null;
+        st.R = 6; st.r = 3; st.m = 8; st.explode = 0; st.unfold = 0; st.zoom = 1;
+        st.yaw = 0.65; st.pitch = 0.42;
+        setPresetActive('preFrustum'); syncSliders(); draw();
+      });
+      $('preExplode').addEventListener('click', () => {
+        st.animUnfold = null;
+        st.explode = 0.75; st.unfold = 0;
+        setPresetActive('preExplode'); syncSliders(); draw();
+      });
+      $('preUnfold').addEventListener('click', () => {
+        st.explode = 0;
+        setPresetActive('preUnfold');
+        startUnfoldAnim(st.unfold > 0.5 ? 0 : 1);
+      });
+
+      const toggleUnfold = () => startUnfoldAnim(st.unfold > 0.5 ? 0 : 1);
+      $('unfoldAnimBtn').addEventListener('click', toggleUnfold);
+
+      $('spinBtn').addEventListener('click', () => {
+        st.autoSpin = !st.autoSpin;
+        $('spinBtn').textContent = st.autoSpin ? 'Megállít' : 'Auto-forgatás';
+      });
+
+      const resetAll = () => {
+        st.animUnfold = null;
+        st.yaw = 0.65; st.pitch = 0.42; st.zoom = 1; st.explode = 0; st.unfold = 0; st.autoSpin = false;
+        $('spinBtn').textContent = 'Auto-forgatás';
+        syncSliders(); draw();
+      };
+      $('resetBtn').addEventListener('click', resetAll);
+      bindShortcuts({ onPlay: toggleUnfold, onReset: resetAll });
+
+      function tick(now) {
+        let dirty = false;
+        if (st.animUnfold) {
+          const a = st.animUnfold;
+          const raw = Math.min(1, (now - a.start) / a.dur);
+          // Smooth cubic ease-in-out
+          const ease = raw < 0.5 ? 4 * raw * raw * raw : 1 - Math.pow(-2 * raw + 2, 3) / 2;
+          st.unfold = a.from + (a.to - a.from) * ease;
+          st.yaw = a.fromYaw + (a.toYaw - a.fromYaw) * ease;
+          st.pitch = a.fromPitch + (a.toPitch - a.fromPitch) * ease;
+          $('slUnfold').value = Math.round(st.unfold * 100);
+          $('vUnfold').textContent = `${Math.round(st.unfold * 100)}%`;
+          updateSliderFill($('slUnfold'));
+          if (raw >= 1) st.animUnfold = null;
+          dirty = true;
+        } else if (st.autoSpin) {
+          st.yaw += 0.012;
+          dirty = true;
+        }
+        if (dirty) draw();
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+
+      window.addEventListener('resize', draw);
+      syncSliders();
+      draw();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ideális gáz és p–V diagram</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Ideális gáz és p–V diagram</h1>
+    <div class="toolbar">
+      <button type="button" id="presetIsoT" class="active">Izoterm (T áll.)</button>
+      <button type="button" id="presetIsoV">Izochor (V áll.)</button>
+      <button type="button" id="presetIsoP">Izobár (p áll.)</button>
+      <button type="button" id="fsBtn">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="canvas"></canvas>
+      </div>
+      <div class="readouts">
+        <div class="stat"><span class="label">Nyomás (p)</span><strong id="outP" class="c-orange">–</strong></div>
+        <div class="stat"><span class="label">Térfogat (V)</span><strong id="outV" class="c-blue">–</strong></div>
+        <div class="stat"><span class="label">Hőmérséklet (T)</span><strong id="outT" class="c-amber">–</strong></div>
+        <div class="stat"><span class="label">p·V / T (állandó!)</span><strong id="outConst" class="c-green">–</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" id="playBtn" class="primary">Szünet</button>
+        <button type="button" id="resetBtn">Újra</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <span class="c-blue">Térfogat (V)</span>
+          <span class="val" id="valV">5,0 L</span>
+        </div>
+        <input type="range" id="slV" min="1" max="10" step="0.1" value="5">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <span class="c-amber">Hőmérséklet (T)</span>
+          <span class="val" id="valT">300 K</span>
+        </div>
+        <input type="range" id="slT" min="150" max="600" step="5" value="300">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <span class="c-green">Részecskeszám (N)</span>
+          <span class="val" id="valN">60 db</span>
+        </div>
+        <input type="range" id="slN" min="20" max="120" step="2" value="60">
+      </div>
+
+      <details>
+        <summary>Képletek és gáztörvények</summary>
+        <div class="formulas">
+          <div><span class="c-orange">p</span> · <span class="c-blue">V</span> = n · R · <span class="c-amber">T</span></div>
+          <div>(<span class="c-orange">p</span> · <span class="c-blue">V</span>) / <span class="c-amber">T</span> = <span class="c-green">n · R = áll.</span></div>
+          <div>Izoterm (T áll.): p · V = áll. (Boyle–Mariotte)</div>
+          <div>Izochor (V áll.): p / T = áll. (Gay-Lussac II.)</div>
+          <div>Izobár (p áll.): V / T = áll. (Gay-Lussac I.)</div>
+          <div>R = 8,314 J/(mol·K)</div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>Szóköz</strong> indít/szünet · <strong>R</strong> újra · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    'use strict';
+
+    const R_GAS = 8.314;
+
+    function molesFromN(N) {
+      return N / 240;
+    }
+
+    // V in liters (dm^3), T in K -> p in kPa (since 1 kPa * 1 L = 1 J)
+    function idealGasPressureKPa(N, T, V_L) {
+      return (molesFromN(N) * R_GAS * T) / V_L;
+    }
+
+    function stateConstant(p_kPa, V_L, T) {
+      return (p_kPa * V_L) / T;
+    }
+
+    function selfTest() {
+      const states = [
+        { N: 60, T: 300, V: 5 },
+        { N: 60, T: 300, V: 2 },
+        { N: 60, T: 600, V: 5 },
+        { N: 120, T: 450, V: 8 },
+        { N: 24, T: 150, V: 1.5 }
+      ];
+      for (const s of states) {
+        const p = idealGasPressureKPa(s.N, s.T, s.V);
+        const c = stateConstant(p, s.V, s.T);
+        const nR = molesFromN(s.N) * R_GAS;
+        console.assert(Math.abs(c - nR) < 1e-9, 'p*V/T must equal n*R', { s, c, nR });
+      }
+      // Boyle-Mariotte check: halving V at constant T doubles p
+      const p1 = idealGasPressureKPa(60, 300, 6);
+      const p2 = idealGasPressureKPa(60, 300, 3);
+      console.assert(Math.abs(p2 - 2 * p1) < 1e-9, 'Boyle-Mariotte law failed');
+    }
+    selfTest();
+
+    // --- DOM ---
+    const canvas = Phys.$('canvas');
+    const playBtn = Phys.$('playBtn');
+    const resetBtn = Phys.$('resetBtn');
+    const presetBtns = {
+      isotherm: Phys.$('presetIsoT'),
+      isochor: Phys.$('presetIsoV'),
+      isobar: Phys.$('presetIsoP')
+    };
+
+    const state = {
+      V: 5.0,
+      T: 300,
+      N: 60,
+      mode: 'isotherm',
+      targetP: idealGasPressureKPa(60, 300, 5.0),
+      running: true,
+      trail: [],
+      particles: []
+    };
+
+    function createParticle() {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 0.6 + Math.random() * 0.8;
+      return {
+        nx: Math.random(),
+        ny: Math.random(),
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd
+      };
+    }
+
+    function syncParticles() {
+      while (state.particles.length < state.N) state.particles.push(createParticle());
+      if (state.particles.length > state.N) state.particles.length = state.N;
+    }
+
+    function recordTrail() {
+      const p = idealGasPressureKPa(state.N, state.T, state.V);
+      const last = state.trail[state.trail.length - 1];
+      if (!last || Math.hypot(last.V - state.V, (last.p - p) / 40) > 0.08) {
+        state.trail.push({ V: state.V, p });
+        if (state.trail.length > 160) state.trail.shift();
+      }
+    }
+
+    function syncSlidersUI() {
+      Phys.$('slV').value = state.V.toFixed(1);
+      Phys.$('valV').textContent = `${Phys.fmt(state.V, 1)} L`;
+      Phys.$('slT').value = Math.round(state.T);
+      Phys.$('valT').textContent = `${Phys.fmt(state.T, 0)} K`;
+      Phys.$('slN').value = state.N;
+      Phys.$('valN').textContent = `${state.N} db`;
+    }
+
+    function updateReadouts() {
+      const p = idealGasPressureKPa(state.N, state.T, state.V);
+      const c = stateConstant(p, state.V, state.T);
+      Phys.$('outP').textContent = `${Phys.fmt(p, 1)} kPa`;
+      Phys.$('outV').textContent = `${Phys.fmt(state.V, 1)} L`;
+      Phys.$('outT').textContent = `${Phys.fmt(state.T, 0)} K`;
+      Phys.$('outConst').textContent = `${Phys.fmt(c, 3)} J/K`;
+    }
+
+    function setMode(mode) {
+      state.mode = mode;
+      Object.entries(presetBtns).forEach(([k, btn]) => btn.classList.toggle('active', k === mode));
+      state.V = 5.0;
+      state.T = 300;
+      state.N = 60;
+      state.targetP = idealGasPressureKPa(state.N, state.T, state.V);
+      state.trail = [];
+      syncParticles();
+      syncSlidersUI();
+      recordTrail();
+      updateReadouts();
+    }
+
+    Phys.bindSlider('slV', 'valV', (v) => `${Phys.fmt(v, 1)} L`, (v) => {
+      state.V = v;
+      if (state.mode === 'isobar') {
+        const newT = (state.targetP * state.V) / (molesFromN(state.N) * R_GAS);
+        state.T = Math.min(600, Math.max(150, newT));
+        state.V = (molesFromN(state.N) * R_GAS * state.T) / state.targetP;
+        state.V = Math.min(10, Math.max(1, state.V));
+        syncSlidersUI();
+      }
+      recordTrail();
+      updateReadouts();
+    });
+
+    Phys.bindSlider('slT', 'valT', (v) => `${Phys.fmt(v, 0)} K`, (v) => {
+      state.T = v;
+      if (state.mode === 'isobar') {
+        const newV = (molesFromN(state.N) * R_GAS * state.T) / state.targetP;
+        state.V = Math.min(10, Math.max(1, newV));
+        state.T = (state.targetP * state.V) / (molesFromN(state.N) * R_GAS);
+        state.T = Math.min(600, Math.max(150, state.T));
+        syncSlidersUI();
+      }
+      recordTrail();
+      updateReadouts();
+    });
+
+    Phys.bindSlider('slN', 'valN', (v) => `${Math.round(v)} db`, (v) => {
+      state.N = Math.round(v);
+      state.targetP = idealGasPressureKPa(state.N, state.T, state.V);
+      state.trail = [];
+      syncParticles();
+      recordTrail();
+      updateReadouts();
+    });
+
+    presetBtns.isotherm.addEventListener('click', () => setMode('isotherm'));
+    presetBtns.isochor.addEventListener('click', () => setMode('isochor'));
+    presetBtns.isobar.addEventListener('click', () => setMode('isobar'));
+
+    function togglePlay() {
+      state.running = !state.running;
+      playBtn.textContent = state.running ? 'Szünet' : 'Indít';
+    }
+
+    function resetAll() {
+      setMode(state.mode);
+    }
+
+    playBtn.addEventListener('click', togglePlay);
+    resetBtn.addEventListener('click', resetAll);
+    Phys.bindShortcuts({ onPlay: togglePlay, onReset: resetAll });
+
+    function stepParticles(dt) {
+      const speedScale = Math.sqrt(state.T / 300) * 0.9;
+      const vRatio = state.V / 10;
+      for (const p of state.particles) {
+        p.nx += p.vx * speedScale * dt;
+        p.ny += (p.vy * speedScale * dt) / Math.max(0.15, vRatio);
+        if (p.nx < 0) { p.nx = -p.nx; p.vx = Math.abs(p.vx); }
+        else if (p.nx > 1) { p.nx = 2 - p.nx; p.vx = -Math.abs(p.vx); }
+        if (p.ny < 0) { p.ny = -p.ny; p.vy = Math.abs(p.vy); }
+        else if (p.ny > 1) { p.ny = 2 - p.ny; p.vy = -Math.abs(p.vy); }
+      }
+    }
+
+    function speedColor(speed) {
+      if (speed < 0.85) return '#0072b2';
+      if (speed < 1.25) return '#009e73';
+      return '#d55e00';
+    }
+
+    function draw() {
+      const { ctx, w, h } = Phys.setupCanvas(canvas);
+      ctx.clearRect(0, 0, w, h);
+
+      const splitX = Math.floor(w * 0.44);
+      const pad = 28;
+
+      // Divider
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(splitX, 16);
+      ctx.lineTo(splitX, h - 16);
+      ctx.stroke();
+
+      // --- LEFT: Cylinder + Piston ---
+      const cylW = Math.min(240, splitX - 2 * pad - 24);
+      const cylH = Math.max(160, h - 120);
+      const cylX = Math.floor((splitX - cylW) / 2);
+      const cylTop = 58;
+      const cylBot = cylTop + cylH;
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 16px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Gázhenger és dugattyú', splitX / 2, 30);
+
+      // Gas region height proportional to V (1..10 L)
+      const gasH = (state.V / 10) * (cylH - 18);
+      const pistonY = cylBot - gasH;
+
+      // Subtle temperature tint inside gas
+      const tNorm = (state.T - 150) / 450;
+      const tintR = Math.round(230 + 25 * tNorm);
+      const tintG = Math.round(244 - 18 * tNorm);
+      const tintB = Math.round(255 - 35 * tNorm);
+      ctx.fillStyle = `rgb(${tintR},${tintG},${tintB})`;
+      ctx.fillRect(cylX, pistonY, cylW, gasH);
+
+      // Particles
+      const speedScale = Math.sqrt(state.T / 300);
+      const r = 4.5;
+      for (const pt of state.particles) {
+        const px = cylX + r + pt.nx * (cylW - 2 * r);
+        const py = pistonY + r + pt.ny * Math.max(2, gasH - 2 * r);
+        const spd = Math.hypot(pt.vx, pt.vy) * speedScale;
+        ctx.fillStyle = speedColor(spd);
+        ctx.beginPath();
+        ctx.arc(px, py, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Piston head + rod
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(cylX - 2, pistonY - 14, cylW + 4, 14);
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(cylX + cylW / 2 - 8, cylTop - 10, 16, Math.max(4, pistonY - 14 - (cylTop - 10)));
+
+      // Cylinder walls (U-shape)
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(cylX, cylTop);
+      ctx.lineTo(cylX, cylBot);
+      ctx.lineTo(cylX + cylW, cylBot);
+      ctx.lineTo(cylX + cylW, cylTop);
+      ctx.stroke();
+
+      // Volume ticks on right wall
+      ctx.font = '13px system-ui, sans-serif';
+      ctx.fillStyle = '#475569';
+      ctx.textAlign = 'left';
+      for (let vTick = 2; vTick <= 10; vTick += 2) {
+        const ty = cylBot - (vTick / 10) * (cylH - 18);
+        ctx.beginPath();
+        ctx.moveTo(cylX + cylW, ty);
+        ctx.lineTo(cylX + cylW + 7, ty);
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillText(`${vTick} L`, cylX + cylW + 10, ty + 4);
+      }
+
+      // Thermal plate under cylinder
+      const plateColor = state.T > 340 ? '#d55e00' : (state.T < 260 ? '#0072b2' : '#009e73');
+      ctx.fillStyle = plateColor;
+      ctx.fillRect(cylX, cylBot + 6, cylW, 10);
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 14px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`T = ${Phys.fmt(state.T, 0)} K`, cylX + cylW / 2, cylBot + 34);
+
+      // --- RIGHT: p-V Diagram ---
+      const gx = splitX + 70;
+      const gy = 58;
+      const gw = Math.max(180, w - gx - 28);
+      const gh = Math.max(160, h - gy - 62);
+
+      const curP = idealGasPressureKPa(state.N, state.T, state.V);
+      let pMax = 500;
+      if (curP > 460) pMax = Math.ceil((curP * 1.15) / 100) * 100;
+      const vMax = 10;
+
+      const mapX = (V) => gx + (V / vMax) * gw;
+      const mapY = (p) => gy + gh - Math.min(1, p / pMax) * gh;
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 16px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      const modeNames = {
+        isotherm: 'p–V diagram (Izoterm folyamat)',
+        isochor: 'p–V diagram (Izochor folyamat)',
+        isobar: 'p–V diagram (Izobár folyamat)'
+      };
+      ctx.fillText(modeNames[state.mode], gx + gw / 2, 30);
+
+      // Grid
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 1;
+      for (let v = 0; v <= 10; v += 2) {
+        const x = mapX(v);
+        ctx.beginPath(); ctx.moveTo(x, gy); ctx.lineTo(x, gy + gh); ctx.stroke();
+      }
+      const pStep = pMax > 1000 ? 250 : 100;
+      for (let p = 0; p <= pMax; p += pStep) {
+        const y = mapY(p);
+        ctx.beginPath(); ctx.moveTo(gx, y); ctx.lineTo(gx + gw, y); ctx.stroke();
+      }
+
+      // Axes
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(gx, gy);
+      ctx.lineTo(gx, gy + gh);
+      ctx.lineTo(gx + gw, gy + gh);
+      ctx.stroke();
+
+      // Axis labels & ticks
+      ctx.fillStyle = '#475569';
+      ctx.font = '14px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      for (let v = 0; v <= 10; v += 2) {
+        ctx.fillText(String(v), mapX(v), gy + gh + 20);
+      }
+      ctx.textAlign = 'right';
+      for (let p = 0; p <= pMax; p += pStep) {
+        ctx.fillText(String(p), gx - 8, mapY(p) + 5);
+      }
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 15px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('V (L)', gx + gw / 2, gy + gh + 44);
+      ctx.save();
+      ctx.translate(gx - 48, gy + gh / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText('p (kPa)', 0, 0);
+      ctx.restore();
+
+      // Clip to graph area for curves
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(gx, gy, gw, gh);
+      ctx.clip();
+
+      // Reference theoretical process curve (dashed)
+      ctx.setLineDash([7, 5]);
+      ctx.lineWidth = 2.5;
+      if (state.mode === 'isotherm') {
+        ctx.strokeStyle = '#0072b2';
+        ctx.beginPath();
+        for (let i = 0; i <= 90; i++) {
+          const V = 0.6 + (i / 90) * 9.4;
+          const p = idealGasPressureKPa(state.N, state.T, V);
+          const x = mapX(V), y = mapY(p);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      } else if (state.mode === 'isochor') {
+        ctx.strokeStyle = '#009e73';
+        ctx.beginPath();
+        ctx.moveTo(mapX(state.V), gy);
+        ctx.lineTo(mapX(state.V), gy + gh);
+        ctx.stroke();
+      } else if (state.mode === 'isobar') {
+        ctx.strokeStyle = '#cc79a7';
+        const y = mapY(state.targetP);
+        ctx.beginPath();
+        ctx.moveTo(gx, y);
+        ctx.lineTo(gx + gw, y);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+
+      // Trail of visited states
+      if (state.trail.length > 1) {
+        ctx.strokeStyle = '#d55e00';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        state.trail.forEach((pt, idx) => {
+          const x = mapX(pt.V), y = mapY(pt.p);
+          if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Current state point
+      const sx = mapX(state.V);
+      const sy = mapY(curP);
+      ctx.fillStyle = '#d55e00';
+      ctx.beginPath();
+      ctx.arc(sx, sy, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Point label
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 14px system-ui, sans-serif';
+      const labelLeft = sx > gx + gw * 0.68;
+      ctx.textAlign = labelLeft ? 'right' : 'left';
+      ctx.fillText(
+        `(${Phys.fmt(state.V, 1)} L; ${Phys.fmt(curP, 0)} kPa)`,
+        sx + (labelLeft ? -12 : 12),
+        Math.max(gy + 18, sy - 10)
+      );
+    }
+
+    let lastTime = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      if (state.running) stepParticles(dt);
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    setMode('isotherm');
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

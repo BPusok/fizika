@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Inverz inga – PID szabályozás — Fizika szimulációk</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Inverz inga – PID szabályozás</h1>
+    <div class="toolbar">
+      <button type="button" data-preset="ponly">Csak P (oszcillál)</button>
+      <button type="button" data-preset="pid">Jól hangolt PID</button>
+      <button type="button" data-preset="off">Kikapcsolt szabályzó</button>
+      <button type="button" id="fsBtn">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv"></canvas>
+      </div>
+      <div class="readouts">
+        <div class="stat"><span class="label">Szögeltérés (θ)</span><strong class="c-orange" id="rTh">0,0°</strong></div>
+        <div class="stat"><span class="label">Kocsi helyzete (x)</span><strong class="c-blue" id="rX">0,00 m</strong></div>
+        <div class="stat"><span class="label">Szabályozó erő (F)</span><strong class="c-green" id="rF">0,0 N</strong></div>
+        <div class="stat"><span class="label">Idő (t)</span><strong class="c-purple" id="rT">0,0 s</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" id="playBtn" class="primary">Szünet</button>
+        <button type="button" id="resetBtn">Újra</button>
+      </div>
+
+      <button type="button" id="pokeBtn" class="guess-on">Lökés! (zavarás)</button>
+
+      <div class="control">
+        <div class="control-head"><span class="c-blue">Arányos tag (Kp)</span><span class="val" id="vKp"></span></div>
+        <input type="range" id="sKp" min="0" max="100" step="1" value="50">
+      </div>
+      <div class="control">
+        <div class="control-head"><span class="c-green">Integráló tag (Ki)</span><span class="val" id="vKi"></span></div>
+        <input type="range" id="sKi" min="0" max="50" step="1" value="15">
+      </div>
+      <div class="control">
+        <div class="control-head"><span class="c-orange">Deriváló tag (Kd)</span><span class="val" id="vKd"></span></div>
+        <input type="range" id="sKd" min="0" max="30" step="0.5" value="12">
+      </div>
+
+      <details>
+        <summary>Képletek</summary>
+        <div class="formulas">
+          <div>F = Kp·θ + Ki·∫θ dt + Kd·dθ/dt</div>
+          <div>(M + m·sin²θ)·ẍ = F + m·sinθ·(L·θ̇² − g·cosθ)</div>
+          <div>L·θ̈ = g·sinθ − ẍ·cosθ</div>
+          <div>M = 1 kg, m = 0,25 kg, L = 1 m</div>
+        </div>
+      </details>
+
+      <div class="shortcuts">Billentyűk: <strong>Szóköz</strong> Start/Szünet · <strong>R</strong> Újra · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő</div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    'use strict';
+
+    const M_CART = 1.0, M_POLE = 0.25, L_POLE = 1.0, G_ACC = 9.81;
+
+    function pidForce(s, kp, ki, kd) {
+      const f = kp * s.th + ki * s.integ + kd * s.w;
+      return Math.max(-60, Math.min(60, f));
+    }
+
+    function derivs(s, F) {
+      const sinT = Math.sin(s.th);
+      const cosT = Math.cos(s.th);
+      const denom = M_CART + M_POLE * sinT * sinT;
+      const xdd = (F + M_POLE * sinT * (L_POLE * s.w * s.w - G_ACC * cosT)) / denom;
+      const thdd = (G_ACC * sinT - xdd * cosT) / L_POLE;
+      return { dx: s.vx, dvx: xdd, dth: s.w, dw: thdd };
+    }
+
+    function rk4Step(s, kp, ki, kd, dt) {
+      const F = pidForce(s, kp, ki, kd);
+      const add = (a, k, h) => ({
+        x: a.x + k.dx * h,
+        vx: a.vx + k.dvx * h,
+        th: a.th + k.dth * h,
+        w: a.w + k.dw * h
+      });
+      const k1 = derivs(s, F);
+      const k2 = derivs(add(s, k1, dt * 0.5), F);
+      const k3 = derivs(add(s, k2, dt * 0.5), F);
+      const k4 = derivs(add(s, k3, dt), F);
+      const nx = s.x + (dt / 6) * (k1.dx + 2 * k2.dx + 2 * k3.dx + k4.dx);
+      const nvx = s.vx + (dt / 6) * (k1.dvx + 2 * k2.dvx + 2 * k3.dvx + k4.dvx);
+      const nth = s.th + (dt / 6) * (k1.dth + 2 * k2.dth + 2 * k3.dth + k4.dth);
+      const nw = s.w + (dt / 6) * (k1.dw + 2 * k2.dw + 2 * k3.dw + k4.dw);
+      const ninteg = Math.max(-2, Math.min(2, s.integ + s.th * dt));
+      return { x: nx, vx: nvx, th: nth, w: nw, integ: ninteg, F };
+    }
+
+    function selfTest() {
+      const dt = 0.005;
+      // Tuned PID stabilizes 5° perturbation within 4 seconds
+      let s = { x: 0, vx: 0, th: 5 * Math.PI / 180, w: 0, integ: 0, F: 0 };
+      for (let i = 0; i < 800; i++) s = rk4Step(s, 50, 15, 12, dt);
+      console.assert(Math.abs(s.th) < 0.02, 'PID stabilizes 5 deg perturbation near 0');
+
+      // Disabled controller falls over
+      let u = { x: 0, vx: 0, th: 5 * Math.PI / 180, w: 0, integ: 0, F: 0 };
+      for (let i = 0; i < 400; i++) u = rk4Step(u, 0, 0, 0, dt);
+      console.assert(Math.abs(u.th) > Math.PI / 3, 'Uncontrolled inverted pendulum falls over');
+    }
+    selfTest();
+
+    // --- DOM ---
+    const { $, fmt, setupCanvas, drawArrow, bindSlider, bindShortcuts } = Phys;
+    const cv = $('cv');
+    const cfg = { kp: 50, ki: 15, kd: 12 };
+    const RAIL = 3.5;
+
+    let state = { x: 0, vx: 0, th: 0.087, w: 0, integ: 0, F: 0 };
+    let tSim = 0;
+    let trace = [];
+    let pokeDir = 1;
+    let running = true;
+    let lastTs = 0;
+
+    function reset() {
+      state = { x: 0, vx: 0, th: 5 * Math.PI / 180, w: 0, integ: 0, F: 0 };
+      tSim = 0;
+      trace = [{ t: 0, th: state.th }];
+      updateReadouts();
+      draw();
+    }
+
+    function togglePlay() {
+      running = !running;
+      $('playBtn').textContent = running ? 'Szünet' : 'Start';
+      if (running) lastTs = performance.now();
+    }
+
+    function updateReadouts() {
+      $('rTh').textContent = fmt(state.th * 180 / Math.PI, 1) + '°';
+      $('rX').textContent = fmt(state.x, 2) + ' m';
+      $('rF').textContent = fmt(state.F, 1) + ' N';
+      $('rT').textContent = fmt(tSim, 1) + ' s';
+    }
+
+    function advance(simDt) {
+      const fixed = 0.005;
+      let rem = simDt;
+      while (rem > 0) {
+        const dt = Math.min(fixed, rem);
+        state = rk4Step(state, cfg.kp, cfg.ki, cfg.kd, dt);
+        if (state.x > RAIL) { state.x = RAIL; state.vx = 0; }
+        if (state.x < -RAIL) { state.x = -RAIL; state.vx = 0; }
+        tSim += dt;
+        rem -= dt;
+      }
+      trace.push({ t: tSim, th: state.th });
+      while (trace.length > 2 && trace[trace.length - 1].t - trace[0].t > 8) trace.shift();
+    }
+
+    function draw() {
+      const { ctx, w, h } = setupCanvas(cv);
+      ctx.clearRect(0, 0, w, h);
+
+      const splitY = h * 0.68;
+      const trackY = splitY * 0.78;
+      const meterPx = Math.min((w - 80) / (RAIL * 2), 115);
+      const cx = w * 0.5;
+      const cartX = cx + state.x * meterPx;
+
+      // Track
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(cx - RAIL * meterPx, trackY);
+      ctx.lineTo(cx + RAIL * meterPx, trackY);
+      ctx.stroke();
+
+      // Center reference dashed line
+      ctx.save();
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.setLineDash([5, 5]);
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(cartX, trackY - 22);
+      ctx.lineTo(cartX, trackY - 22 - L_POLE * meterPx * 1.15);
+      ctx.stroke();
+      ctx.restore();
+
+      // Cart
+      const cw = 68, ch = 30;
+      ctx.fillStyle = '#0072b2';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(cartX - cw / 2, trackY - ch - 6, cw, ch, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.arc(cartX - 20, trackY - 4, 6, 0, Math.PI * 2);
+      ctx.arc(cartX + 20, trackY - 4, 6, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Control force arrow
+      if (Math.abs(state.F) > 0.5) {
+        const fLen = Math.max(-90, Math.min(90, state.F * 2.2));
+        drawArrow(ctx, cartX, trackY - ch / 2 - 6, cartX + fLen, trackY - ch / 2 - 6, '#009e73', 'F', 3);
+      }
+
+      // Pole + bob
+      const pivotY = trackY - ch - 6;
+      const polePx = L_POLE * meterPx * 1.1;
+      const bobX = cartX + Math.sin(state.th) * polePx;
+      const bobY = pivotY - Math.cos(state.th) * polePx;
+
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(cartX, pivotY);
+      ctx.lineTo(bobX, bobY);
+      ctx.stroke();
+
+      ctx.fillStyle = '#d55e00';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(bobX, bobY, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Status text
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 15px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      const fallen = Math.abs(state.th) > Math.PI / 2;
+      ctx.fillText(fallen ? 'Az inga eldőlt! Nyomj R-t az újrakezdéshez.' : `θ = ${fmt(state.th * 180 / Math.PI, 1)}°`, 18, 30);
+
+      // --- Bottom θ(t) chart ---
+      const gTop = splitY + 12;
+      const gH = h - gTop - 16;
+      const gLeft = 52;
+      const gW = w - gLeft - 18;
+      const gMid = gTop + gH * 0.5;
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(gLeft, gTop, gW, gH);
+      ctx.strokeRect(gLeft, gTop, gW, gH);
+
+      // Zero line
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(gLeft, gMid);
+      ctx.lineTo(gLeft + gW, gMid);
+      ctx.stroke();
+
+      ctx.fillStyle = '#475569';
+      ctx.font = 'bold 13px system-ui, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('+45°', gLeft - 6, gTop + 14);
+      ctx.fillText('0°', gLeft - 6, gMid + 4);
+      ctx.fillText('-45°', gLeft - 6, gTop + gH - 4);
+
+      if (trace.length > 1) {
+        const tMax = Math.max(8, trace[trace.length - 1].t);
+        const tMin = tMax - 8;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(gLeft, gTop, gW, gH);
+        ctx.clip();
+        ctx.strokeStyle = '#d55e00';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        for (let i = 0; i < trace.length; i++) {
+          const px = gLeft + ((trace[i].t - tMin) / 8) * gW;
+          const deg = trace[i].th * 180 / Math.PI;
+          const py = gMid - (deg / 45) * (gH * 0.45);
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    function loop(ts) {
+      if (running) {
+        if (!lastTs) lastTs = ts;
+        const dt = Math.min(0.03, (ts - lastTs) / 1000);
+        lastTs = ts;
+        advance(dt);
+        updateReadouts();
+        draw();
+      } else {
+        lastTs = ts;
+      }
+      requestAnimationFrame(loop);
+    }
+
+    const sKp = bindSlider('sKp', 'vKp', (v) => fmt(v, 0), (v) => { cfg.kp = v; });
+    const sKi = bindSlider('sKi', 'vKi', (v) => fmt(v, 0), (v) => { cfg.ki = v; });
+    const sKd = bindSlider('sKd', 'vKd', (v) => fmt(v, 1), (v) => { cfg.kd = v; });
+
+    $('pokeBtn').addEventListener('click', () => {
+      state.w += pokeDir * 1.1;
+      pokeDir = -pokeDir;
+      if (!running) togglePlay();
+    });
+
+    const presets = {
+      ponly: { kp: 30, ki: 0,  kd: 0 },
+      pid:   { kp: 50, ki: 15, kd: 12 },
+      off:   { kp: 0,  ki: 0,  kd: 0 }
+    };
+    document.querySelectorAll('[data-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const p = presets[btn.dataset.preset];
+        Object.assign(cfg, p);
+        sKp.value = p.kp; $('vKp').textContent = fmt(p.kp, 0);
+        sKi.value = p.ki; $('vKi').textContent = fmt(p.ki, 0);
+        sKd.value = p.kd; $('vKd').textContent = fmt(p.kd, 1);
+        reset();
+      });
+    });
+
+    $('playBtn').addEventListener('click', togglePlay);
+    $('resetBtn').addEventListener('click', reset);
+    bindShortcuts({ onPlay: togglePlay, onReset: reset });
+    window.addEventListener('resize', draw);
+
+    reset();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

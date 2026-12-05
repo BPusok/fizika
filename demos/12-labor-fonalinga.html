@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Érettségi virtuális labor: g mérése fonálingával – Fizika demók</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Érettségi labor: g mérése fonálingával</h1>
+    <div class="toolbar">
+      <button type="button" id="preShort">Rövid (0,4 m)</button>
+      <button type="button" id="preMid">Közepes (0,9 m)</button>
+      <button type="button" id="preLong">Hosszú (1,4 m)</button>
+      <button type="button" id="fsBtn">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv"></canvas>
+      </div>
+      <div class="readouts">
+        <div class="stat"><span class="label">Fonalhossz l</span><strong id="outL">–</strong></div>
+        <div class="stat"><span class="label">Meredekség k = T²/l</span><strong id="outSlope">–</strong></div>
+        <div class="stat"><span class="label">Mért g_mért</span><strong id="outG">–</strong></div>
+        <div class="stat"><span class="label">Relatív hiba (9,81-hez)</span><strong id="outErr">–</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" class="primary" id="measBtn">10 lengés mérése</button>
+        <button type="button" id="clearBtn">Táblázat törlése</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head"><span>Fonalhossz l</span><span class="val" id="vL"></span></div>
+        <input type="range" id="sL" min="0.30" max="1.50" step="0.05" value="0.80">
+      </div>
+
+      <label class="toggle-row">
+        <input type="checkbox" id="noiseChk" checked>
+        <span>Mérési zaj be/ki (±0,03 s)</span>
+      </label>
+
+      <table class="lab-table">
+        <thead>
+          <tr><th>l (m)</th><th>t₁₀ (s)</th><th>T (s)</th><th>T² (s²)</th></tr>
+        </thead>
+        <tbody id="tblBody">
+          <tr><td colspan="4" style="text-align:center;color:var(--muted)">Kattints a „10 lengés mérése” gombra!</td></tr>
+        </tbody>
+      </table>
+
+      <details>
+        <summary>Képletek</summary>
+        <div class="formulas">
+          <div>Lengésidő: <strong>T = 2π · √(l / g)</strong></div>
+          <div>Négyzetre emelve: <strong>T² = (4π² / g) · l = k · l</strong></div>
+          <div>Illesztett meredekség: <strong>k = Σ(lᵢ·Tᵢ²) / Σ(lᵢ²)</strong></div>
+          <div>Nehézségi gyorsulás: <strong>g = 4π² / k</strong></div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>Szóköz</strong> 10 lengés mérése · <strong>R</strong> táblázat törlése · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    'use strict';
+
+    // --- Pure physics ---
+    const G_TRUE = 9.81;
+
+    function pendulumPeriod(l, g = G_TRUE) {
+      return 2 * Math.PI * Math.sqrt(l / g);
+    }
+
+    function fitOriginSlope(points) {
+      let sumXY = 0, sumXX = 0;
+      for (const p of points) {
+        sumXY += p.l * p.t2;
+        sumXX += p.l * p.l;
+      }
+      return sumXX > 0 ? sumXY / sumXX : NaN;
+    }
+
+    function gFromSlope(slope) {
+      return (4 * Math.PI * Math.PI) / slope;
+    }
+
+    function relativeErrorPct(gMeas, gTrue = G_TRUE) {
+      return Math.abs(gMeas - gTrue) / gTrue * 100;
+    }
+
+    function selfTest() {
+      const t1 = pendulumPeriod(1.0, G_TRUE);
+      console.assert(Math.abs(t1 - 2 * Math.PI * Math.sqrt(1 / G_TRUE)) < 1e-9, 'Exact period formula check');
+      const pts = [0.4, 0.7, 1.0, 1.3].map((l) => {
+        const T = pendulumPeriod(l, G_TRUE);
+        return { l, t2: T * T };
+      });
+      const slope = fitOriginSlope(pts);
+      const gFit = gFromSlope(slope);
+      console.assert(Math.abs(gFit - G_TRUE) < 0.01, 'Least-squares fit must recover g = 9.81');
+    }
+    selfTest();
+
+    // --- DOM ---
+    const { $, fmt, setupCanvas, bindSlider, bindShortcuts } = Phys;
+    const cv = $('cv');
+    const state = {
+      l: 0.80,
+      noise: true,
+      simT: 0,
+      measuring: false,
+      measElapsed: 0,
+      measTarget: 0,
+      measNoise: 0,
+      rows: [] // { l, t10, T, t2 }
+    };
+
+    function updateReadouts() {
+      $('outL').textContent = fmt(state.l, 2) + ' m';
+      if (state.rows.length === 0) {
+        $('outSlope').textContent = '–';
+        $('outG').textContent = '–';
+        $('outErr').textContent = '–';
+      } else {
+        const slope = fitOriginSlope(state.rows);
+        const gMeas = gFromSlope(slope);
+        const err = relativeErrorPct(gMeas, G_TRUE);
+        $('outSlope').textContent = fmt(slope, 3) + ' s²/m';
+        $('outG').textContent = fmt(gMeas, 2) + ' m/s²';
+        $('outErr').textContent = fmt(err, 2) + ' %';
+      }
+    }
+
+    function renderTable() {
+      const tb = $('tblBody');
+      if (state.rows.length === 0) {
+        tb.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--muted)">Kattints a „10 lengés mérése” gombra!</td></tr>';
+        return;
+      }
+      tb.innerHTML = state.rows.map((r) =>
+        `<tr><td>${fmt(r.l, 2)}</td><td>${fmt(r.t10, 2)}</td><td>${fmt(r.T, 3)}</td><td>${fmt(r.t2, 3)}</td></tr>`
+      ).join('');
+    }
+
+    function startMeasurement() {
+      if (state.measuring) return;
+      const exactT10 = 10 * pendulumPeriod(state.l, G_TRUE);
+      // Slight human stopwatch noise in [-0.03, +0.03] s when enabled
+      const noise = state.noise ? (Math.random() * 2 - 1) * 0.03 : 0;
+      state.measuring = true;
+      state.measElapsed = 0;
+      state.measTarget = exactT10;
+      state.measNoise = noise;
+      state.simT = 0;
+      $('measBtn').textContent = 'Mérés folyamatban…';
+      $('measBtn').disabled = true;
+    }
+
+    function clearTable() {
+      state.rows = [];
+      state.measuring = false;
+      $('measBtn').textContent = '10 lengés mérése';
+      $('measBtn').disabled = false;
+      renderTable();
+      updateReadouts();
+    }
+
+    function setLength(l) {
+      if (state.measuring) return;
+      state.l = l;
+      $('sL').value = l;
+      $('vL').textContent = fmt(l, 2) + ' m';
+      updateReadouts();
+    }
+
+    bindSlider('sL', 'vL', (v) => fmt(v, 2) + ' m', (v) => {
+      if (!state.measuring) { state.l = v; updateReadouts(); }
+    });
+    $('noiseChk').addEventListener('change', (e) => { state.noise = e.target.checked; });
+    $('measBtn').addEventListener('click', startMeasurement);
+    $('clearBtn').addEventListener('click', clearTable);
+    $('preShort').addEventListener('click', () => setLength(0.40));
+    $('preMid').addEventListener('click', () => setLength(0.90));
+    $('preLong').addEventListener('click', () => setLength(1.40));
+    bindShortcuts({ onPlay: startMeasurement, onReset: clearTable });
+
+    function step(dt) {
+      if (state.measuring) {
+        // Fast-forward 6x during 10-period measurement so classroom flow stays brisk
+        const dSim = dt * 6.0;
+        state.simT += dSim;
+        state.measElapsed += dSim;
+        if (state.measElapsed >= state.measTarget) {
+          const t10 = Math.max(0.1, state.measTarget + state.measNoise);
+          const T = t10 / 10;
+          state.rows.push({ l: state.l, t10, T, t2: T * T });
+          state.measuring = false;
+          $('measBtn').textContent = '10 lengés mérése';
+          $('measBtn').disabled = false;
+          renderTable();
+          updateReadouts();
+        }
+      } else {
+        state.simT += dt;
+      }
+    }
+
+    function draw() {
+      const { ctx, w, h } = setupCanvas(cv);
+      ctx.clearRect(0, 0, w, h);
+
+      const splitX = Math.round(w * 0.40);
+
+      // --- Left: Swinging pendulum + ruler ---
+      const pivotX = Math.round(splitX * 0.56);
+      const pivotY = 58;
+      const maxLenPx = Math.max(120, h - pivotY - 72);
+      const pxPerM = maxLenPx / 1.55;
+      const lenPx = state.l * pxPerM;
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 15px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('Fonálinga', 18, 26);
+
+      // Vertical meter ruler on left
+      const rulerX = 38;
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(rulerX, pivotY);
+      ctx.lineTo(rulerX, pivotY + 1.5 * pxPerM);
+      ctx.stroke();
+      ctx.fillStyle = '#475569';
+      ctx.font = '13px system-ui, sans-serif';
+      ctx.textAlign = 'right';
+      for (let m = 0; m <= 15; m += 3) {
+        const y = pivotY + (m / 10) * pxPerM;
+        ctx.beginPath(); ctx.moveTo(rulerX - 6, y); ctx.lineTo(rulerX + 4, y); ctx.stroke();
+        ctx.fillText(fmt(m / 10, 1), rulerX - 9, y + 4);
+      }
+
+      // Stand / clamp
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(pivotX - 42, pivotY - 10, 84, 10);
+
+      // Harmonic angle (small angle ~14 deg)
+      const Tcur = pendulumPeriod(state.l, G_TRUE);
+      const theta = 0.24 * Math.cos((2 * Math.PI / Tcur) * state.simT);
+      const bobX = pivotX + Math.sin(theta) * lenPx;
+      const bobY = pivotY + Math.cos(theta) * lenPx;
+
+      // Vertical reference dashed line
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(pivotX, pivotY); ctx.lineTo(pivotX, pivotY + lenPx + 14); ctx.stroke();
+      ctx.setLineDash([]);
+
+      // String + bob
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.moveTo(pivotX, pivotY); ctx.lineTo(bobX, bobY); ctx.stroke();
+      ctx.fillStyle = '#0072b2';
+      ctx.beginPath(); ctx.arc(bobX, bobY, 14, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2; ctx.stroke();
+
+      // Stopwatch overlay during measurement
+      if (state.measuring) {
+        const swings = Math.min(10, Math.floor((state.measElapsed / state.measTarget) * 10) + 1);
+        ctx.fillStyle = '#d55e00';
+        ctx.font = 'bold 16px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`Mérés: ${swings}/10 lengés  (${fmt(state.measElapsed, 2)} s)`, pivotX, h - 18);
+      } else {
+        ctx.fillStyle = '#475569';
+        ctx.font = 'bold 14px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`l = ${fmt(state.l, 2)} m`, pivotX, h - 18);
+      }
+
+      // --- Right: T² vs l scatter plot + linear fit through origin ---
+      const gx = splitX + 46;
+      const gy = 48;
+      const gw = Math.max(140, w - gx - 24);
+      const gh = Math.max(140, h - gy - 48);
+      const lMax = 1.6;
+      const t2Max = 6.5;
+
+      const xOf = (l) => gx + (l / lMax) * gw;
+      const yOf = (t2) => gy + gh - (t2 / t2Max) * gh;
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 15px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('T² – l grafikon és egyenes illesztés (origón át)', gx, 26);
+
+      // Grid
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 1;
+      ctx.fillStyle = '#475569';
+      ctx.font = '13px system-ui, sans-serif';
+      for (let lv = 0.2; lv <= 1.601; lv += 0.2) {
+        const xx = xOf(lv);
+        ctx.beginPath(); ctx.moveTo(xx, gy); ctx.lineTo(xx, gy + gh); ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.fillText(fmt(lv, 1), xx, gy + gh + 18);
+      }
+      for (let tv = 1; tv <= 6; tv += 1) {
+        const yy = yOf(tv);
+        ctx.beginPath(); ctx.moveTo(gx, yy); ctx.lineTo(gx + gw, yy); ctx.stroke();
+        ctx.textAlign = 'right';
+        ctx.fillText(tv, gx - 8, yy + 4);
+      }
+      ctx.textAlign = 'right';
+      ctx.fillText('0', gx - 8, gy + gh + 4);
+
+      // Axes
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(gx, gy);
+      ctx.lineTo(gx, gy + gh);
+      ctx.lineTo(gx + gw, gy + gh);
+      ctx.stroke();
+
+      // Axis titles
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 14px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('l (m)', gx + gw / 2, gy + gh + 38);
+      ctx.save();
+      ctx.translate(gx - 32, gy + gh / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText('T² (s²)', 0, 0);
+      ctx.restore();
+
+      // Fitted line through origin
+      if (state.rows.length > 0) {
+        const slope = fitOriginSlope(state.rows);
+        const gMeas = gFromSlope(slope);
+        const xEnd = Math.min(lMax, t2Max / slope);
+        ctx.strokeStyle = '#d55e00';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(xOf(0), yOf(0));
+        ctx.lineTo(xOf(xEnd), yOf(slope * xEnd));
+        ctx.stroke();
+
+        ctx.fillStyle = '#d55e00';
+        ctx.font = 'bold 14px system-ui, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(`T² = ${fmt(slope, 2)} · l   →   g_mért = ${fmt(gMeas, 2)} m/s²`, gx + 10, gy + 20);
+      }
+
+      // Data points
+      for (const p of state.rows) {
+        const px = xOf(p.l);
+        const py = yOf(p.t2);
+        ctx.fillStyle = '#0072b2';
+        ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.8; ctx.stroke();
+      }
+    }
+
+    let lastT = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastT) / 1000);
+      lastT = now;
+      step(dt);
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    updateReadouts();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
