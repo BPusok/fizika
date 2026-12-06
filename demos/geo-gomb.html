@@ -15,6 +15,7 @@
       <button type="button" id="preHemi">Félgömb</button>
       <button type="button" id="preCap">Gömbszelet</button>
       <button type="button" id="preSection">Belső sugár</button>
+      <button type="button" id="preUnfold">Kiterítés (narancshéj)</button>
       <button type="button" id="fsBtn" title="Teljes képernyő (F)">Teljes képernyő</button>
     </div>
   </header>
@@ -48,7 +49,24 @@
       </div>
 
       <div class="row">
+        <button type="button" id="unfoldAnimBtn">Kiterítés animáció</button>
         <button type="button" id="spinBtn">Auto-forgatás</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="slUnfold">Kiterítés (narancshéj)</label>
+          <span class="val" id="vUnfold">0%</span>
+        </div>
+        <input id="slUnfold" type="range" min="0" max="100" step="1" value="0">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="slGores">Szeletek száma (gore)</label>
+          <span class="val" id="vGores">12</span>
+        </div>
+        <input id="slGores" type="range" min="6" max="24" step="1" value="12">
       </div>
 
       <div class="control">
@@ -116,7 +134,31 @@
         return { rho, d, A_cap, V_cap, A_sphere, V_sphere };
       }
 
+      // Orange-peel net: a sphere is not developable, so N meridian gores (sinusoidal strips, equal area) approximate it.
+      // e = 0: point on the sphere, e = 1: gore k lying flat in the z = 0 plane.
+      function gorePoint(R, N, k, phi, lam, e) {
+        const D = 2 * Math.PI / N;
+        const lamK = (k + 0.5) * D;
+        const sp = Math.sin(phi);
+        const flatX = (k - (N - 1) / 2) * R * D * 1.04 + R * sp * (lam - lamK);
+        const x3 = R * sp * Math.cos(lam), z3 = R * sp * Math.sin(lam);
+        return { x: x3 + (flatX - x3) * e, y: R * Math.cos(phi), z: z3 * (1 - e) };
+      }
+
       function selfTest() {
+        const gp = gorePoint(5, 12, 3, 1.1, 0.9, 0);
+        console.assert(Math.abs(Math.hypot(gp.x, gp.y, gp.z) - 5) < 1e-9, 'Gore point must lie on sphere at e=0');
+        console.assert(Math.abs(gorePoint(5, 12, 3, 1.1, 0.9, 1).z) < 1e-12, 'Gores must be flat at e=1');
+        // Flat gores keep the sphere surface area: sum of widths * R dphi = 4*pi*R^2
+        const R = 4, N = 10, D = 2 * Math.PI / N, K = 2000;
+        let area = 0;
+        for (let i = 0; i < K; i++) {
+          const phi = (i + 0.5) * Math.PI / K;
+          const wdt = gorePoint(R, N, 0, phi, 0.5 * D + D / 2, 1).x - gorePoint(R, N, 0, phi, 0.5 * D - D / 2, 1).x;
+          area += wdt * R * Math.PI / K;
+        }
+        console.assert(Math.abs(area * N - 4 * Math.PI * R * R) < 0.5, 'Gore net area must equal sphere area', area * N);
+
         const full = sphereMetrics(3, 0);
         console.assert(Math.abs(full.A_sphere - 36 * Math.PI) < 1e-9, 'Sphere A', full.A_sphere);
         console.assert(Math.abs(full.V_sphere - 36 * Math.PI) < 1e-9, 'Sphere V', full.V_sphere);
@@ -140,9 +182,11 @@
       const st = {
         R: 6, h: 3,
         explode: 0,
+        unfold: 0, gores: 12,
         yaw: 0.65, pitch: 0.36, zoom: 1,
         autoSpin: false,
         animExplode: null, // { from, to, start, dur }
+        animUnfold: null,
         showCap: true, showBody: true, showCut: true, showSection: false
       };
 
@@ -170,7 +214,10 @@
         const dyBody = st.explode * st.R * 0.2;
 
         const maxDim = st.R * (2.2 + st.explode * 1.15);
-        const scale = (Math.min(w, h) * 0.54 / Math.max(6, maxDim)) * st.zoom;
+        const baseScale = Math.min(w, h) * 0.54 / Math.max(6, maxDim);
+        const flatScale = Math.min(baseScale, (w * 0.92) / (st.R * 2 * Math.PI * 1.04));
+        const scale = (baseScale + (flatScale - baseScale) * st.unfold) * st.zoom;
+        const net = st.unfold > 0.001;
         const cx = w * 0.5, cy = h * 0.54;
 
         const lx = 0.4, ly = 0.65, lz = 0.65;
@@ -185,7 +232,42 @@
         const faces = [];
         const shellAlpha = st.showSection ? 0.48 : 0.92;
 
+        const addGoreBand = (phi0, phi1, latSteps, dy, color, stroke) => {
+          const N = st.gores, SUB = 3, D = 2 * Math.PI / N, steps = latSteps * 2;
+          for (let k = 0; k < N; k++) {
+            for (let m = 0; m < SUB; m++) {
+              const l0 = k * D + (m / SUB) * D, l1 = k * D + ((m + 1) / SUB) * D;
+              for (let i = 0; i < steps; i++) {
+                const pA = phi0 + (phi1 - phi0) * (i / steps);
+                const pB = phi0 + (phi1 - phi0) * ((i + 1) / steps);
+                const q = [[pA, l0], [pA, l1], [pB, l1], [pB, l0]].map(([p, l]) => {
+                  const g = gorePoint(st.R, N, k, p, l, st.unfold);
+                  return { x: g.x, y: g.y + dy, z: g.z };
+                });
+                const proj = q.map(p => project(p.x, p.y, p.z, cx, cy, scale));
+                const pm = 0.5 * (pA + pB), lm = 0.5 * (l0 + l1);
+                const e = st.unfold;
+                const rn = rotN({
+                  x: Math.sin(pm) * Math.cos(lm) * (1 - e),
+                  y: Math.cos(pm) * (1 - e),
+                  z: Math.sin(pm) * Math.sin(lm) * (1 - e) + e
+                });
+                const lit = 0.42 + 0.62 * Math.abs(rn.x * lx + rn.y * ly + rn.z * lz);
+                faces.push({
+                  pts: proj,
+                  z: proj.reduce((s, p) => s + p.z, 0) / 4,
+                  fill: shadeColor(color, lit),
+                  stroke,
+                  lineWidth: 0.6,
+                  alpha: 0.95
+                });
+              }
+            }
+          }
+        };
+
         const addSphereBand = (phi0, phi1, latSteps, dy, color, stroke) => {
+          if (net) return addGoreBand(phi0, phi1, latSteps, dy, color, stroke);
           for (let i = 0; i < latSteps; i++) {
             const pA = phi0 + (phi1 - phi0) * (i / latSteps);
             const pB = phi0 + (phi1 - phi0) * ((i + 1) / latSteps);
@@ -239,7 +321,7 @@
         };
 
         const addCutDisk = (yPos, normalY) => {
-          if (met.rho <= 1e-4) return;
+          if (met.rho <= 1e-4 || st.unfold > 0.02) return;
           const pts3 = [];
           for (let j = 0; j < LON_SEGS; j++) {
             const t = (j / LON_SEGS) * Math.PI * 2;
@@ -286,8 +368,18 @@
           ctx.restore();
         }
 
+        if (net && st.unfold > 0.1) {
+          ctx.save();
+          ctx.font = 'bold 14px ui-monospace, Consolas, monospace';
+          ctx.fillStyle = '#111111';
+          ctx.textAlign = 'right';
+          ctx.fillText(`Kiterítés: ${Math.round(st.unfold * 100)}% · ${st.gores} gore · 1 gore = 4πR²/${st.gores} = ${fmt(met.A_sphere / st.gores)} cm²`, w - 14, h - 32);
+          ctx.fillText('A gömb nem terül síkba torzítás nélkül: narancshéj-háló', w - 14, h - 12);
+          ctx.restore();
+        }
+
         // Internal right-triangle (R, rho, d, h)
-        if (st.showSection) {
+        if (st.showSection && !net) {
           const o = project(0, -dyBody, 0, cx, cy, scale);
           const c = project(0, yCut - dyBody, 0, cx, cy, scale);
           const p = project(met.rho, yCut - dyBody, 0, cx, cy, scale);
@@ -369,7 +461,19 @@
         $('spinBtn').textContent = 'Auto-forgatás';
       }
 
-      attachOrbit(cv, st, draw, { onInteract: () => { st.autoSpin = false; st.animExplode = null; $('spinBtn').textContent = 'Auto-forgatás'; } });
+      function startUnfoldAnim(target) {
+        st.animExplode = null;
+        st.animUnfold = {
+          from: st.unfold, to: target,
+          fromYaw: st.yaw, fromPitch: st.pitch,
+          toYaw: target > 0.5 ? 0 : 0.65, toPitch: target > 0.5 ? 0.06 : 0.36,
+          start: performance.now(), dur: 2400
+        };
+        st.autoSpin = false;
+        $('spinBtn').textContent = 'Auto-forgatás';
+      }
+
+      attachOrbit(cv, st, draw, { onInteract: () => { st.autoSpin = false; st.animExplode = null; st.animUnfold = null; $('spinBtn').textContent = 'Auto-forgatás'; } });
 
       function syncSliders() {
         const slH = $('slH');
@@ -381,8 +485,13 @@
         slH.value = st.h; $('vH').textContent = `${fmt(st.h)} cm`; updateSliderFill(slH);
         $('slExplode').value = Math.round(st.explode * 100);
         $('vExplode').textContent = `${Math.round(st.explode * 100)}%`; updateSliderFill($('slExplode'));
+        $('slUnfold').value = Math.round(st.unfold * 100);
+        $('vUnfold').textContent = `${Math.round(st.unfold * 100)}%`; updateSliderFill($('slUnfold'));
+        $('slGores').value = st.gores; $('vGores').textContent = `${st.gores}`; updateSliderFill($('slGores'));
       }
 
+      bindSlider('slUnfold', 'vUnfold', (v) => `${v}%`, (v) => { st.animUnfold = null; st.unfold = v / 100; draw(); });
+      bindSlider('slGores', 'vGores', (v) => `${v}`, (v) => { st.gores = v; draw(); });
       bindSlider('slExplode', 'vExplode', (v) => `${v}%`, (v) => { st.animExplode = null; st.explode = v / 100; draw(); });
       bindSlider('slR', 'vR', (v) => `${fmt(v)} cm`, (v) => {
         st.R = v;
@@ -405,26 +514,34 @@
       $('chkSection').addEventListener('change', (e) => { st.showSection = e.target.checked; draw(); });
 
       const setPresetActive = (id) => {
-        ['preFull', 'preHemi', 'preCap', 'preSection'].forEach(k => $(k).classList.toggle('active', k === id));
+        ['preFull', 'preHemi', 'preCap', 'preSection', 'preUnfold'].forEach(k => $(k).classList.toggle('active', k === id));
       };
 
+      const toggleUnfold = () => startUnfoldAnim(st.unfold > 0.5 ? 0 : 1);
+      $('preUnfold').addEventListener('click', () => {
+        st.explode = 0; st.showSection = false; $('chkSection').checked = false;
+        setPresetActive('preUnfold'); syncSliders();
+        toggleUnfold();
+      });
+      $('unfoldAnimBtn').addEventListener('click', toggleUnfold);
+
       $('preFull').addEventListener('click', () => {
-        st.animExplode = null;
+        st.animExplode = null; st.animUnfold = null; st.unfold = 0;
         st.explode = 0; st.showSection = false; $('chkSection').checked = false;
         setPresetActive('preFull'); syncSliders(); draw();
       });
       $('preHemi').addEventListener('click', () => {
-        st.animExplode = null;
+        st.animExplode = null; st.animUnfold = null; st.unfold = 0;
         st.h = st.R; st.explode = 0.6;
         setPresetActive('preHemi'); syncSliders(); draw();
       });
       $('preCap').addEventListener('click', () => {
-        st.animExplode = null;
+        st.animExplode = null; st.animUnfold = null; st.unfold = 0;
         st.h = Math.min(3, 2 * st.R - 0.5); st.explode = 0.7;
         setPresetActive('preCap'); syncSliders(); draw();
       });
       $('preSection').addEventListener('click', () => {
-        st.animExplode = null;
+        st.animExplode = null; st.animUnfold = null; st.unfold = 0;
         st.showSection = true; $('chkSection').checked = true;
         st.explode = 0.65;
         setPresetActive('preSection'); syncSliders(); draw();
@@ -439,7 +556,8 @@
       });
 
       const resetAll = () => {
-        st.animExplode = null;
+        st.animExplode = null; st.animUnfold = null;
+        st.unfold = 0;
         st.yaw = 0.65; st.pitch = 0.36; st.zoom = 1; st.explode = 0; st.autoSpin = false;
         $('spinBtn').textContent = 'Auto-forgatás';
         syncSliders(); draw();
@@ -449,7 +567,19 @@
 
       function tick(now) {
         let dirty = false;
-        if (st.animExplode) {
+        if (st.animUnfold) {
+          const a = st.animUnfold;
+          const raw = Math.min(1, (now - a.start) / a.dur);
+          const ease = raw < 0.5 ? 4 * raw * raw * raw : 1 - Math.pow(-2 * raw + 2, 3) / 2;
+          st.unfold = a.from + (a.to - a.from) * ease;
+          st.yaw = a.fromYaw + (a.toYaw - a.fromYaw) * ease;
+          st.pitch = a.fromPitch + (a.toPitch - a.fromPitch) * ease;
+          $('slUnfold').value = Math.round(st.unfold * 100);
+          $('vUnfold').textContent = `${Math.round(st.unfold * 100)}%`;
+          updateSliderFill($('slUnfold'));
+          if (raw >= 1) st.animUnfold = null;
+          dirty = true;
+        } else if (st.animExplode) {
           const a = st.animExplode;
           const raw = Math.min(1, (now - a.start) / a.dur);
           const ease = raw < 0.5 ? 4 * raw * raw * raw : 1 - Math.pow(-2 * raw + 2, 3) / 2;
