@@ -2,6 +2,7 @@
    Design System — 3-Layer Token Architecture (Primitive -> Semantic -> Component)
    ========================================================================== */
 :root {
+  color-scheme: light;
   /* Layer 1: Primitive tokens */
   --p-paper: #ffffff;
   --p-paper-soft: #fafafa;
@@ -53,6 +54,7 @@
   --slider-thumb-size: 17px;
 }
 :root[data-theme="dark"] {
+  color-scheme: dark;
   --bg: #0e0e10;
   --panel: #141417;
   --panel-alt: #1b1b1f;

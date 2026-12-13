@@ -45,7 +45,7 @@
 
 <br>
 
-44 interaktív, kivetítő- és érintőképernyő-barát fizika, kémia, matematika és 3D térgeometria bemutató a 8–12. évfolyamos tananyaghoz. Telepítés, build és internet nélkül működik (`file://` alól pendrive-ról és a [fizikaszertar.hu](https://fizikaszertar.hu/) oldalon is). Minden csúszka mellett az értékre kattintva kézzel is beírhatók a számok, az `S` / `Szóköz` / `R` / `H` / `F` billentyűkkel, az `📷` PNG-mentéssel és a `☾ / ☀` sötét kivetítő móddal pedig kényelmesen használható tanórán.
+44 interaktív, kivetítő- és érintőképernyő-barát fizika, kémia, matematika és 3D térgeometria bemutató a 8–12. évfolyamos tananyaghoz. Telepítés, build és internet nélkül működik (`file://` alól pendrive-ról és a [fizikaszertar.hu](https://fizikaszertar.hu/) oldalon is). Minden csúszka mellett az értékre kattintva kézzel is beírhatók a számok, az `S` / `Szóköz` / `R` / `H` / `F` billentyűkkel, az `📷` PNG-mentéssel és az automatikus (`◐ Auto` / `☀` / `☾`) sötét kivetítő móddal pedig kényelmesen használható tanórán.
 
 </details>
 
@@ -61,7 +61,7 @@
 | 🔮 **Guess! mode** | Let students predict the landing spot or curve parameters first, then run the simulation. |
 | 🧊 **True 3D** | Orbit with touch or mouse, pinch-zoom, **explode parts**, and **unfold nets in 3D** (including orange-peel sphere gores). |
 | 🧪 **Virtual exam lab** | Simple pendulum lab with toggleable measurement noise, data table, and least-squares *T*²–*l* fit. |
-| 🌗 **Dark projector mode** | Switch cleanly between bright rooms and darkened classrooms with `☾ / ☀`. |
+| 🌗 **Auto & dark projector mode** | Automatically follows the device theme (`◐ Auto`), with manual `☀ / ☾` override for projectors. |
 | 📷 **1-click PNG export** | Press `📷` (or `S`) on any simulation to download a crisp Swiss-grid PNG snapshot for slides or worksheets. |
 | 📱 **Touch & mobile ready** | Designed for smartboards, projectors, tablets, and phones with zero external dependencies. |
 

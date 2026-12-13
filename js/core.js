@@ -2,27 +2,62 @@
 (function (global) {
   'use strict';
 
-  const THEME_KEY = 'fizika_theme';
+  const THEME_KEY = 'fizika_theme_mode';
+  const mq = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  let themeMode = 'auto';
   const $ = (id) => document.getElementById(id);
   const fmt = (n, d = 1) => Number(n).toFixed(d).replace('.', ',');
 
-  function applyTheme(theme) {
-    document.documentElement.dataset.theme = theme;
-    try { localStorage.setItem(THEME_KEY, theme); } catch (_) { }
-    const btn = $('themeBtn');
-    if (btn) btn.textContent = theme === 'dark' ? '☀' : '☾';
+  function syncThemeBtn(btn) {
+    if (!btn) return;
+    if (themeMode === 'auto') {
+      btn.textContent = '◐ Auto';
+      btn.title = 'Téma: Automatikus (eszköz szerint) – kattints a váltáshoz';
+    } else if (themeMode === 'light') {
+      btn.textContent = '☀';
+      btn.title = 'Téma: Világos (rögzített) – kattints a váltáshoz';
+    } else {
+      btn.textContent = '☾';
+      btn.title = 'Téma: Sötét (rögzített) – kattints a váltáshoz';
+    }
+  }
+
+  function applyTheme(mode, persist = true) {
+    themeMode = (mode === 'light' || mode === 'dark') ? mode : 'auto';
+    const effective = themeMode === 'auto' ? (mq && mq.matches ? 'dark' : 'light') : themeMode;
+    document.documentElement.dataset.theme = effective;
+    document.documentElement.dataset.themeMode = themeMode;
+    if (persist) {
+      try {
+        localStorage.removeItem('fizika_theme');
+        if (themeMode === 'auto') localStorage.removeItem(THEME_KEY);
+        else localStorage.setItem(THEME_KEY, themeMode);
+      } catch (_) { }
+    }
+    syncThemeBtn($('themeBtn'));
   }
 
   function initTheme() {
-    let saved = 'light';
-    try { saved = localStorage.getItem(THEME_KEY) || 'light'; } catch (_) { }
-    applyTheme(saved);
+    let saved = 'auto';
+    try {
+      localStorage.removeItem('fizika_theme');
+      saved = localStorage.getItem(THEME_KEY) || 'auto';
+    } catch (_) { }
+    applyTheme(saved, false);
+    if (mq) {
+      const onChange = () => { if (themeMode === 'auto') applyTheme('auto', false); };
+      if (mq.addEventListener) mq.addEventListener('change', onChange);
+      else if (mq.addListener) mq.addListener(onChange);
+    }
   }
   initTheme();
 
   function toggleTheme() {
-    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-    applyTheme(next);
+    const osDark = !!(mq && mq.matches);
+    const opposite = osDark ? 'light' : 'dark';
+    const pinnedSame = osDark ? 'dark' : 'light';
+    const next = themeMode === 'auto' ? opposite : (themeMode === opposite ? pinnedSame : 'auto');
+    applyTheme(next, true);
   }
 
   function togglePresenter() {
@@ -109,7 +144,7 @@
 
     const existingTheme = $('themeBtn');
     if (existingTheme) {
-      existingTheme.textContent = document.documentElement.dataset.theme === 'dark' ? '☀' : '☾';
+      syncThemeBtn(existingTheme);
       existingTheme.addEventListener('click', toggleTheme);
     }
 
@@ -144,8 +179,7 @@
         tBtn.type = 'button';
         tBtn.id = 'themeBtn';
         tBtn.className = 'icon-btn';
-        tBtn.textContent = document.documentElement.dataset.theme === 'dark' ? '☀' : '☾';
-        tBtn.title = 'Világos / Sötét kivetítő mód';
+        syncThemeBtn(tBtn);
         tBtn.addEventListener('click', toggleTheme);
         toolbar.insertBefore(tBtn, fsBtn || null);
       }
