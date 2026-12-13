@@ -2,11 +2,11 @@
 
 <img src="assets/favicon.svg" width="64" height="64" alt="Fizikaszertár logo">
 
-# Physics, Math &amp; Geometry
+# Physics, Chemistry, Math &amp; Geometry
 
 ### Don't just read it — push it, drag it, test its limits.
 
-**38 interactive simulations · Physics · Mathematics · 3D Geometry · Virtual exam lab**
+**44 interactive simulations · Physics · Chemistry · Mathematics · 3D Geometry · Virtual exam lab**
 
 [![Try it live](https://img.shields.io/badge/▶_Try_it_live-fizikaszertar.hu-111111?style=for-the-badge)](https://fizikaszertar.hu/)
 &nbsp;
@@ -18,14 +18,15 @@
 ![Zero Dependencies](https://img.shields.io/badge/dependencies-0_%C2%B7_no_build-111111?style=flat-square)
 ![Offline Ready](https://img.shields.io/badge/offline-ready-d55e00?style=flat-square)
 
-![Physics](https://img.shields.io/badge/Physics-21_demos-0072b2?style=flat-square)
-![Mathematics](https://img.shields.io/badge/Mathematics-8_demos-009e73?style=flat-square)
+![Physics](https://img.shields.io/badge/Physics-25_demos-0072b2?style=flat-square)
+![Chemistry](https://img.shields.io/badge/Chemistry-1_demo-56b4e9?style=flat-square)
+![Mathematics](https://img.shields.io/badge/Mathematics-9_demos-009e73?style=flat-square)
 ![3D Geometry](https://img.shields.io/badge/3D_Geometry_%26_Curiosities-9_demos-d55e00?style=flat-square)
 
 <br>
 
 [✨ Highlights](#-why-its-special) &nbsp;·&nbsp;
-[📚 All 38 Demos](#-all-38-interactive-demos) &nbsp;·&nbsp;
+[📚 All 44 Demos](#-all-44-interactive-demos) &nbsp;·&nbsp;
 [⚡ Add a Demo in 5 Min](#-add-a-new-demo-in-5-minutes) &nbsp;·&nbsp;
 [🗺️ Roadmap](#️-roadmap--good-first-issues) &nbsp;·&nbsp;
 [🤝 Contributing](#-contributing) &nbsp;·&nbsp;
@@ -44,7 +45,7 @@
 
 <br>
 
-38 interaktív, kivetítő- és érintőképernyő-barát fizika, matematika és 3D térgeometria bemutató a 8–12. évfolyamos tananyaghoz. Telepítés, build és internet nélkül működik (`file://` alól pendrive-ról és a [fizikaszertar.hu](https://fizikaszertar.hu/) oldalon is). Minden csúszka mellett az értékre kattintva kézzel is beírhatók a számok, a `Szóköz` / `R` / `H` / `F` billentyűkkel és a `☾ / ☀` sötét kivetítő móddal pedig kényelmesen használható tanórán.
+44 interaktív, kivetítő- és érintőképernyő-barát fizika, kémia, matematika és 3D térgeometria bemutató a 8–12. évfolyamos tananyaghoz. Telepítés, build és internet nélkül működik (`file://` alól pendrive-ról és a [fizikaszertar.hu](https://fizikaszertar.hu/) oldalon is). Minden csúszka mellett az értékre kattintva kézzel is beírhatók a számok, az `S` / `Szóköz` / `R` / `H` / `F` billentyűkkel, az `📷` PNG-mentéssel és a `☾ / ☀` sötét kivetítő móddal pedig kényelmesen használható tanórán.
 
 </details>
 
@@ -61,15 +62,16 @@
 | 🧊 **True 3D** | Orbit with touch or mouse, pinch-zoom, **explode parts**, and **unfold nets in 3D** (including orange-peel sphere gores). |
 | 🧪 **Virtual exam lab** | Simple pendulum lab with toggleable measurement noise, data table, and least-squares *T*²–*l* fit. |
 | 🌗 **Dark projector mode** | Switch cleanly between bright rooms and darkened classrooms with `☾ / ☀`. |
+| 📷 **1-click PNG export** | Press `📷` (or `S`) on any simulation to download a crisp Swiss-grid PNG snapshot for slides or worksheets. |
 | 📱 **Touch & mobile ready** | Designed for smartboards, projectors, tablets, and phones with zero external dependencies. |
 
 ### 🎮 Keyboard Shortcuts
 
-`Space` play / pause / animate &nbsp;·&nbsp; `R` reset &nbsp;·&nbsp; `H` presenter mode (hide sidebar) &nbsp;·&nbsp; `F` fullscreen
+`Space` play / pause / animate &nbsp;·&nbsp; `R` reset &nbsp;·&nbsp; `S` save PNG snapshot &nbsp;·&nbsp; `H` presenter mode (hide sidebar) &nbsp;·&nbsp; `F` fullscreen
 
 ---
 
-## 📚 All 38 Interactive Demos
+## 📚 All 44 Interactive Demos
 
 <details open>
 <summary><b>⚙️ Mechanics &amp; Virtual Lab (7 demos)</b></summary>
@@ -87,7 +89,7 @@
 </details>
 
 <details>
-<summary><b>🌡️ Thermodynamics, Waves &amp; Sound (4 demos)</b></summary>
+<summary><b>🌡️ Thermodynamics, Waves &amp; Sound (6 demos)</b></summary>
 
 | Demo | What you can explore |
 |---|---|
@@ -95,26 +97,30 @@
 | [Oscillations &amp; Resonance](https://fizikaszertar.hu/demos/10-rezges-rezonancia.html) | Driven damped spring-mass oscillator, live `x(t)` graph &amp; resonance amplitude curve `A(f)` |
 | [Doppler Effect](https://fizikaszertar.hu/demos/10-doppler.html) | Moving sound source wavefronts, subsonic frequency shift &amp; supersonic Mach cone |
 | [Standing Waves](https://fizikaszertar.hu/demos/10-allohullam.html) | Harmonics `n = 1..7` on a string, nodes, antinodes &amp; opposite traveling wave components |
+| [Calorimetry &amp; Phase Change](https://fizikaszertar.hu/demos/10-kalorimetria.html) | Ice-to-steam heating beaker with live `T(Q)` staircase curve (`Q = c·m·ΔT` &amp; latent heat plateaus `Q = L·m`) |
+| [2D Wave Ripple Tank](https://fizikaszertar.hu/demos/11-hullamkad.html) | Two-source, single-slit &amp; double-slit interference, nodal hyperbolas &amp; interactive path-difference probe |
 
 </details>
 
 <details>
-<summary><b>⚡ Electromagnetism (3 demos)</b></summary>
+<summary><b>⚡ Electromagnetism (4 demos)</b></summary>
 
 | Demo | What you can explore |
 |---|---|
 | [Series &amp; Parallel Circuits](https://fizikaszertar.hu/demos/8-aramkor.html) | Ohm's law, animated current dots, power-scaled bulb glow, switch &amp; blown-bulb fault test |
 | [Electric Field](https://fizikaszertar.hu/demos/11-elektromos-ter.html) | Place &amp; drag `+q`/`−q` charges, field lines, vector grid &amp; movable `+q₀` test charge |
 | [Lorentz Force](https://fizikaszertar.hu/demos/11-lorentz-ero.html) | Charged particle in uniform `B` field (`⊗`/`⊙`), RK4 circular orbit, radius &amp; force vector |
+| [Series RLC AC Circuit](https://fizikaszertar.hu/demos/11-rlc-kor.html) | Rotating phasor diagram (`U_R`, `U_L`, `U_C`, `U`), live `u(t)`/`i(t)` waves &amp; impedance resonance curve `I₀(f)` |
 
 </details>
 
 <details>
-<summary><b>🔬 Optics &amp; Modern Physics (5 demos)</b></summary>
+<summary><b>🔬 Optics &amp; Modern Physics (6 demos)</b></summary>
 
 | Demo | What you can explore |
 |---|---|
 | [Optical Bench](https://fizikaszertar.hu/demos/8-optikai-pad.html) | Convex/diverging lens &amp; concave mirror, draggable object arrow, 3 principal rays &amp; virtual extensions |
+| [Snell's Law, TIR &amp; Prism](https://fizikaszertar.hu/demos/11-fenytores-prizma.html) | Refraction across media, critical-angle total internal reflection &amp; Cauchy prism white-light dispersion |
 | [Double Slit &amp; Grating](https://fizikaszertar.hu/demos/11-kettos-res.html) | `N = 2..10` slits, wavelength-colored interference fringes &amp; intensity profile `I(y)` |
 | [Photoelectric Effect](https://fizikaszertar.hu/demos/11-fotoeffektus.html) | Cs/Na/Zn/Cu work functions, threshold wavelength `λ₀`, photon intensity vs. kinetic energy |
 | [Radioactive Decay](https://fizikaszertar.hu/demos/11-radioaktiv-bomlas.html) | Stochastic nuclei grid (`100–400`) vs. theoretical exponential curve `N₀·2^(−t/T½)` |
@@ -133,7 +139,16 @@
 </details>
 
 <details>
-<summary><b>📐 Mathematics (8 demos)</b></summary>
+<summary><b>🧪 Chemistry (1 demo)</b></summary>
+
+| Demo | What you can explore |
+|---|---|
+| [VSEPR 3D Molecular Geometry](https://fizikaszertar.hu/demos/kem-molekula.html) | `CO₂`, `BF₃`, `SO₂`, `CH₄`, `NH₃`, `H₂O` &amp; `SF₆` in interactive 3D with lone-pair repulsion &amp; dipole vectors |
+
+</details>
+
+<details>
+<summary><b>📐 Mathematics (9 demos)</b></summary>
 
 | Demo | What you can explore |
 |---|---|
@@ -142,6 +157,7 @@
 | [Unit Circle &amp; Trigonometry](https://fizikaszertar.hu/demos/mat-egysegkor.html) | Draggable angle on unit circle with live `sin`, `cos`, `tan` waves &amp; projection |
 | [Derivatives &amp; Tangents](https://fizikaszertar.hu/demos/mat-derivalt.html) | Draggable `x₀`, secant-to-tangent `h → 0` animation &amp; aligned `f'(x)` graph |
 | [Integrals &amp; Riemann Sums](https://fizikaszertar.hu/demos/mat-integral.html) | Left/midpoint/right rectangles &amp; trapezoidal rule (`n = 2..80`) vs. exact area |
+| [Taylor &amp; Fourier Series](https://fizikaszertar.hu/demos/mat-taylor-fourier.html) | Step-by-step Maclaurin polynomials (`sin`, `eˣ`, `ln(1+x)`) &amp; Fourier harmonic waveform synthesis |
 | [Probability (Dice &amp; Galton)](https://fizikaszertar.hu/demos/mat-valoszinuseg.html) | 1–3 dice sums &amp; animated Galton board illustrating convergence to binomial/normal distributions |
 | [Quadratic Equations &amp; D](https://fizikaszertar.hu/demos/mat-masodfoku.html) | Live parabola, discriminant `D = b²−4ac` root counter, vertex &amp; Vieta's formulas |
 | [Triangle &amp; Thales's Theorem](https://fizikaszertar.hu/demos/mat-sikgeometria.html) | Draggable vertices, centroid/orthocenter/circumcenter/incenter, Euler line &amp; Thales's circle |
@@ -199,13 +215,19 @@ git clone https://github.com/BPusok/fizika.git
 
 Want to contribute? These are great starting points:
 
-- [ ] **Physics:** RLC AC circuit with phasor diagram &amp; impedance resonance
-- [ ] **Physics:** Calorimetry &amp; phase-change heating curve (`Q = c·m·ΔT`)
-- [ ] **Physics:** Snell's law, total internal reflection &amp; prism dispersion
-- [ ] **Physics:** 2D wave ripple tank (interference &amp; diffraction)
-- [ ] **Math:** Taylor series &amp; Fourier square-wave harmonic synthesis
-- [ ] **Chemistry:** Interactive periodic trends or VSEPR 3D molecular geometry
-- [ ] **Polish:** Smoother particle/trail animations &amp; classroom screenshot/PNG export button
+- [x] **Physics:** RLC AC circuit with phasor diagram &amp; impedance resonance
+- [x] **Physics:** Calorimetry &amp; phase-change heating curve (`Q = c·m·ΔT`)
+- [x] **Physics:** Snell's law, total internal reflection &amp; prism dispersion
+- [x] **Physics:** 2D wave ripple tank (interference &amp; diffraction)
+- [x] **Math:** Taylor series &amp; Fourier square-wave harmonic synthesis
+- [x] **Chemistry:** VSEPR 3D molecular geometry &amp; Pauling dipole polarity
+- [x] **Polish:** Smoother particle/trail animations &amp; classroom screenshot/PNG export button
+
+**Next ideas for contributors:**
+- [ ] **Physics:** Bohr hydrogen atom &amp; emission/absorption spectral lines
+- [ ] **Physics:** Transformer, AC generator &amp; electromagnetic induction
+- [ ] **Chemistry:** Acid–base titration pH curve &amp; buffer capacity
+- [ ] **Math:** Complex plane, Mandelbrot zoom &amp; Euler's formula `e^(iφ)`
 
 ---
 

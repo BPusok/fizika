@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Fénytörés, teljes visszaverődés és prizma — Fizika</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Fénytörés, teljes visszaverődés és prizma</h1>
+    <div class="toolbar">
+      <button type="button" id="modePlane" class="active">Síklapú közeg (Snellius)</button>
+      <button type="button" id="modeGlassAir">Üveg → Levegő (Határszög)</button>
+      <button type="button" id="modeDiamond">Gyémánt / Üvegszál</button>
+      <button type="button" id="modePrism">Prizma (Diszperzió)</button>
+      <button type="button" id="fsBtn" title="Teljes képernyő (F)">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv" style="touch-action:none"></canvas>
+        <div class="overlay-hint">Húzd a fénysugarat a beesési szög (α) állításához!</div>
+      </div>
+      <div class="readouts">
+        <div class="stat"><span class="label">Beesési szög (α)</span><strong id="oAlpha">–</strong></div>
+        <div class="stat"><span class="label">Törési szög (β)</span><strong id="oBeta">–</strong></div>
+        <div class="stat"><span class="label" id="lThird">Határszög (α_h)</span><strong id="oThird">–</strong></div>
+        <div class="stat"><span class="label" id="lFourth">Visszavert %</span><strong id="oFourth">–</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" id="playBtn" class="primary">Pásztázás</button>
+        <button type="button" id="resetBtn">Újra</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="sAlpha"><span class="dot" style="background:var(--c-amber)"></span>Beesési szög (α)</label>
+          <span class="val" id="vAlpha">42,0°</span>
+        </div>
+        <input type="range" id="sAlpha" min="0" max="85" step="0.5" value="42">
+      </div>
+
+      <div id="planeControls">
+        <div class="control">
+          <div class="control-head">
+            <label for="sN1"><span class="dot" style="background:var(--c-blue)"></span>Felső közeg (n₁)</label>
+            <span class="val" id="vN1">1,00</span>
+          </div>
+          <input type="range" id="sN1" min="1.00" max="2.42" step="0.01" value="1.00">
+        </div>
+
+        <div class="control">
+          <div class="control-head">
+            <label for="sN2"><span class="dot" style="background:var(--c-green)"></span>Alsó közeg (n₂)</label>
+            <span class="val" id="vN2">1,50</span>
+          </div>
+          <input type="range" id="sN2" min="1.00" max="2.42" step="0.01" value="1.50">
+        </div>
+      </div>
+
+      <div id="prismControls">
+        <div class="control">
+          <div class="control-head">
+            <label for="sApex"><span class="dot" style="background:var(--c-blue)"></span>Törőszög (φ)</label>
+            <span class="val" id="vApex">60°</span>
+          </div>
+          <input type="range" id="sApex" min="30" max="75" step="1" value="60">
+        </div>
+
+        <div class="control">
+          <div class="control-head">
+            <label for="sDisp"><span class="dot" style="background:var(--c-purple)"></span>Diszperzió</label>
+            <span class="val" id="vDisp">0,015</span>
+          </div>
+          <input type="range" id="sDisp" min="0.005" max="0.030" step="0.001" value="0.015">
+        </div>
+      </div>
+
+      <details>
+        <summary>Képletek</summary>
+        <div class="formulas">
+          <div>Snellius–Descartes: <span class="c-blue">n₁</span>·sin(α) = <span class="c-green">n₂</span>·sin(β)</div>
+          <div>Határszög (n₁ &gt; n₂): sin(α_h) = n₂ / n₁</div>
+          <div>Prizma eltérítése: δ = α₁ + α₂ − φ</div>
+          <div>Cauchy-diszperzió: n(λ) = n₀ + B / λ²</div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>Szóköz</strong> pásztázás · <strong>R</strong> újra · <strong>S</strong> kép mentése · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      function snellRefract(n1, n2, alphaDeg) {
+        const aRad = (Math.abs(alphaDeg) * Math.PI) / 180;
+        const critDeg = n1 > n2 ? (Math.asin(n2 / n1) * 180) / Math.PI : null;
+        const sinB = (n1 / n2) * Math.sin(aRad);
+        if (sinB >= 1 - 1e-12) {
+          return { tir: true, betaDeg: null, critDeg, reflIntensity: 1 };
+        }
+        const bRad = Math.asin(Math.max(-1, Math.min(1, sinB)));
+        const betaDeg = (bRad * 180) / Math.PI;
+        let reflIntensity;
+        if (aRad < 1e-7) {
+          const r0 = (n1 - n2) / (n1 + n2);
+          reflIntensity = r0 * r0;
+        } else {
+          const cA = Math.cos(aRad), cB = Math.cos(bRad);
+          const rs = (n1 * cA - n2 * cB) / (n1 * cA + n2 * cB);
+          const rp = (n1 * cB - n2 * cA) / (n1 * cB + n2 * cA);
+          reflIntensity = 0.5 * (rs * rs + rp * rp);
+        }
+        return { tir: false, betaDeg, critDeg, reflIntensity };
+      }
+
+      function cauchyIndex(baseN, B_disp, lambdaNm) {
+        const um = lambdaNm / 1000;
+        return baseN + B_disp / (um * um);
+      }
+
+      function tracePrismRay(apexDeg, alpha1Deg, nGlass) {
+        const a1Rad = (alpha1Deg * Math.PI) / 180;
+        const b1Rad = Math.asin(Math.max(-1, Math.min(1, Math.sin(a1Rad) / nGlass)));
+        const beta1Deg = (b1Rad * 180) / Math.PI;
+        const beta2Deg = apexDeg - beta1Deg;
+        const b2Rad = (beta2Deg * Math.PI) / 180;
+        const sinA2 = nGlass * Math.sin(b2Rad);
+        if (Math.abs(sinA2) >= 1 - 1e-12) {
+          return { tir2: true, beta1Deg, beta2Deg, alpha2Deg: null, deviationDeg: null };
+        }
+        const alpha2Deg = (Math.asin(sinA2) * 180) / Math.PI;
+        const deviationDeg = alpha1Deg + alpha2Deg - apexDeg;
+        return { tir2: false, beta1Deg, beta2Deg, alpha2Deg, deviationDeg };
+      }
+
+      function selfTest() {
+        const r1 = snellRefract(1.0, 1.5, 30);
+        const lhs = 1.0 * Math.sin((30 * Math.PI) / 180);
+        const rhs = 1.5 * Math.sin((r1.betaDeg * Math.PI) / 180);
+        console.assert(!r1.tir && Math.abs(lhs - rhs) < 1e-12, 'Snell law n1*sin(30) == n2*sin(beta)');
+
+        const r0 = snellRefract(1.0, 1.5, 0);
+        console.assert(Math.abs(r0.reflIntensity - 0.04) < 1e-12, 'Normal incidence Fresnel reflectance');
+
+        const rCrit = snellRefract(1.5, 1.0, 40);
+        console.assert(Math.abs(rCrit.critDeg - 41.8103148957786) < 1e-4, 'Critical angle for glass-air ~41.81 deg');
+
+        const rTir = snellRefract(1.5, 1.0, 50);
+        console.assert(rTir.tir === true && rTir.reflIntensity === 1, '50 deg in glass-air must trigger TIR');
+
+        const red = tracePrismRay(60, 48, cauchyIndex(1.5, 0.015, 680));
+        const violet = tracePrismRay(60, 48, cauchyIndex(1.5, 0.015, 410));
+        console.assert(!red.tir2 && !violet.tir2 && violet.deviationDeg > red.deviationDeg, 'Violet must refract more than red');
+      }
+      selfTest();
+
+      // --- DOM ---
+      const cv = Phys.$('cv');
+      const modes = {
+        plane: Phys.$('modePlane'),
+        glassAir: Phys.$('modeGlassAir'),
+        diamond: Phys.$('modeDiamond'),
+        prism: Phys.$('modePrism')
+      };
+      const SPECTRUM = [
+        { nm: 680, color: '#d55e00' },
+        { nm: 620, color: '#e69f00' },
+        { nm: 575, color: '#b59b00' },
+        { nm: 530, color: '#009e73' },
+        { nm: 490, color: '#56b4e9' },
+        { nm: 450, color: '#0072b2' },
+        { nm: 410, color: '#cc79a7' }
+      ];
+      const st = { mode: 'plane', alpha: 42, n1: 1.0, n2: 1.5, apex: 60, disp: 0.015, running: false, sweepDir: 1 };
+
+      function mediumTag(n) {
+        if (Math.abs(n - 1.0) < 0.02) return 'Levegő';
+        if (Math.abs(n - 1.33) < 0.03) return 'Víz';
+        if (Math.abs(n - 1.5) < 0.04) return 'Üveg';
+        if (Math.abs(n - 2.42) < 0.05) return 'Gyémánt';
+        return 'Közeg';
+      }
+
+      function raySegIntersect(ox, oy, dx, dy, ax, ay, bx, by) {
+        const sx = bx - ax, sy = by - ay;
+        const det = dx * sy - dy * sx;
+        if (Math.abs(det) < 1e-9) return null;
+        const t = ((ax - ox) * sy - (ay - oy) * sx) / det;
+        const u = ((ax - ox) * dy - (ay - oy) * dx) / det;
+        if (t > 1e-4 && u >= 0 && u <= 1) return { x: ox + t * dx, y: oy + t * dy, t };
+        return null;
+      }
+
+      function drawAngleArc(ctx, cx, cy, r, a1, a2, color, label) {
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, a1, a2, a2 < a1);
+        ctx.stroke();
+        const mid = 0.5 * (a1 + a2);
+        ctx.font = '700 12px system-ui, sans-serif';
+        ctx.fillStyle = color;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, cx + Math.cos(mid) * (r + 14), cy + Math.sin(mid) * (r + 14));
+        ctx.restore();
+      }
+
+      function drawPlane(ctx, w, h) {
+        const cx = w * 0.5, cy = h * 0.5;
+        const shade = (n) => `rgba(0, 114, 178, ${(0.03 + ((n - 1) / 1.42) * 0.2).toFixed(3)})`;
+        ctx.fillStyle = shade(st.n1);
+        ctx.fillRect(0, 0, w, cy);
+        ctx.fillStyle = shade(st.n2);
+        ctx.fillRect(0, cy, w, h - cy);
+
+        // Interface and normal
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(w, cy); ctx.stroke();
+
+        ctx.save();
+        ctx.setLineDash([6, 5]);
+        ctx.strokeStyle = '#525252';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(cx, 18); ctx.lineTo(cx, h - 18); ctx.stroke();
+        ctx.restore();
+
+        const res = snellRefract(st.n1, st.n2, st.alpha);
+        const rayLen = Math.min(w, h) * 0.44;
+        const aRad = (st.alpha * Math.PI) / 180;
+
+        // Critical cone dashed indicator when n1 > n2
+        if (res.critDeg !== null) {
+          const cRad = (res.critDeg * Math.PI) / 180;
+          ctx.save();
+          ctx.setLineDash([4, 4]);
+          ctx.strokeStyle = '#d55e00';
+          ctx.lineWidth = 1.3;
+          for (const sgn of [-1, 1]) {
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(cx + sgn * Math.sin(cRad) * rayLen * 0.9, cy - Math.cos(cRad) * rayLen * 0.9);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        const ix = cx - Math.sin(aRad) * rayLen;
+        const iy = cy - Math.cos(aRad) * rayLen;
+        Phys.drawArrow(ctx, ix, iy, cx, cy, '#e69f00', '', 3.2);
+
+        // Fresnel reflected ray
+        const rx = cx + Math.sin(aRad) * rayLen;
+        const ry = cy - Math.cos(aRad) * rayLen;
+        ctx.save();
+        ctx.globalAlpha = 0.22 + 0.78 * res.reflIntensity;
+        Phys.drawArrow(ctx, cx, cy, rx, ry, res.tir ? '#d55e00' : '#cc79a7', '', res.tir ? 3.2 : 2.4);
+        ctx.restore();
+
+        if (!res.tir) {
+          const bRad = (res.betaDeg * Math.PI) / 180;
+          const tx = cx + Math.sin(bRad) * rayLen;
+          const ty = cy + Math.cos(bRad) * rayLen;
+          Phys.drawArrow(ctx, cx, cy, tx, ty, '#0072b2', '', 3);
+          if (st.alpha > 2) drawAngleArc(ctx, cx, cy, 42, Math.PI * 0.5 - bRad, Math.PI * 0.5, '#0072b2', 'β');
+        } else {
+          ctx.save();
+          ctx.fillStyle = '#d55e00';
+          ctx.fillRect(w * 0.5 - 125, h - 48, 250, 30);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '700 13px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('TELJES VISSZAVERŐDÉS!', w * 0.5, h - 33);
+          ctx.restore();
+        }
+
+        if (st.alpha > 2) {
+          drawAngleArc(ctx, cx, cy, 46, -Math.PI * 0.5 - aRad, -Math.PI * 0.5, '#e69f00', 'α');
+        }
+
+        ctx.font = '600 12px system-ui, sans-serif';
+        ctx.fillStyle = '#111111';
+        ctx.fillText(`n₁ = ${Phys.fmt(st.n1, 2)} (${mediumTag(st.n1)})`, 14, 24);
+        ctx.fillText(`n₂ = ${Phys.fmt(st.n2, 2)} (${mediumTag(st.n2)})`, 14, cy + 24);
+
+        Phys.$('oAlpha').textContent = `${Phys.fmt(st.alpha, 1)}°`;
+        Phys.$('oBeta').textContent = res.tir ? 'Nincs (TIR)' : `${Phys.fmt(res.betaDeg, 1)}°`;
+        Phys.$('lThird').textContent = 'Határszög (α_h)';
+        Phys.$('oThird').textContent = res.critDeg === null ? 'Nincs (n₁ ≤ n₂)' : `${Phys.fmt(res.critDeg, 1)}°`;
+        Phys.$('lFourth').textContent = 'Visszavert %';
+        Phys.$('oFourth').textContent = `${Phys.fmt(res.reflIntensity * 100, 1)}%`;
+      }
+
+      function drawPrism(ctx, w, h) {
+        const half = ((st.apex * 0.5) * Math.PI) / 180;
+        const side = Math.min(w * 0.34, h * 0.62, 230);
+        const ax = w * 0.42, ay = h * 0.5 - side * Math.cos(half) * 0.52;
+        const lx = ax - side * Math.sin(half), ly = ay + side * Math.cos(half);
+        const rx = ax + side * Math.sin(half), ry = ly;
+
+        // Prism glass body
+        ctx.fillStyle = 'rgba(0, 114, 178, 0.14)';
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(lx, ly); ctx.lineTo(rx, ry); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+
+        // Hit point on left face
+        const p1x = ax - side * 0.52 * Math.sin(half);
+        const p1y = ay + side * 0.52 * Math.cos(half);
+
+        // Left face normal
+        const nx = Math.cos(half), ny = Math.sin(half);
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = '#737373';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(p1x - nx * 42, p1y - ny * 42); ctx.lineTo(p1x + nx * 36, p1y + ny * 36); ctx.stroke();
+        ctx.restore();
+
+        const angIn = half - (st.alpha * Math.PI) / 180;
+        const inLen = Math.min(w * 0.25, 165);
+        const sx = p1x - Math.cos(angIn) * inLen;
+        const sy = p1y - Math.sin(angIn) * inLen;
+        Phys.drawArrow(ctx, sx, sy, p1x, p1y, '#111111', '', 3.4);
+
+        // Projection screen strip on right
+        const scrX = Math.min(w - 28, rx + Math.max(85, w * 0.2));
+        ctx.strokeStyle = '#525252';
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(scrX, 24); ctx.lineTo(scrX, h - 24); ctx.stroke();
+
+        for (const band of SPECTRUM) {
+          const n = cauchyIndex(1.5, st.disp, band.nm);
+          const tr = tracePrismRay(st.apex, st.alpha, n);
+          const angMid = half - (tr.beta1Deg * Math.PI) / 180;
+          const dxM = Math.cos(angMid), dyM = Math.sin(angMid);
+          const hitR = raySegIntersect(p1x, p1y, dxM, dyM, ax, ay, rx, ry);
+          const hitBase = raySegIntersect(p1x, p1y, dxM, dyM, lx, ly, rx, ry);
+          const hit = hitR || hitBase;
+          if (!hit) continue;
+
+          ctx.strokeStyle = band.color;
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(p1x, p1y); ctx.lineTo(hit.x, hit.y); ctx.stroke();
+
+          if (hitR && !tr.tir2) {
+            const angOut = -half + (tr.alpha2Deg * Math.PI) / 180;
+            const dxO = Math.cos(angOut), dyO = Math.sin(angOut);
+            const tScr = dxO > 1e-4 ? (scrX - hit.x) / dxO : 180;
+            ctx.beginPath();
+            ctx.moveTo(hit.x, hit.y);
+            ctx.lineTo(hit.x + dxO * tScr, hit.y + dyO * tScr);
+            ctx.stroke();
+            ctx.fillStyle = band.color;
+            ctx.beginPath();
+            ctx.arc(scrX, hit.y + dyO * tScr, 3.5, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (hitR && tr.tir2) {
+            const angRefl = -half + Math.PI - (tr.beta2Deg * Math.PI) / 180;
+            ctx.beginPath();
+            ctx.moveTo(hit.x, hit.y);
+            ctx.lineTo(hit.x + Math.cos(angRefl) * 90, hit.y + Math.sin(angRefl) * 90);
+            ctx.stroke();
+          }
+        }
+
+        const midSpec = tracePrismRay(st.apex, st.alpha, cauchyIndex(1.5, st.disp, 550));
+        ctx.font = '600 12px system-ui, sans-serif';
+        ctx.fillStyle = '#111111';
+        ctx.fillText(`Prizma (φ = ${Phys.fmt(st.apex, 0)}°)`, 14, 24);
+        ctx.fillText('Spektrum', scrX - 28, 16);
+
+        Phys.$('oAlpha').textContent = `${Phys.fmt(st.alpha, 1)}°`;
+        Phys.$('oBeta').textContent = `${Phys.fmt(midSpec.beta1Deg, 1)}°`;
+        Phys.$('lThird').textContent = 'Törőszög (φ)';
+        Phys.$('oThird').textContent = `${Phys.fmt(st.apex, 0)}°`;
+        Phys.$('lFourth').textContent = 'Eltérítés (δ)';
+        Phys.$('oFourth').textContent = midSpec.tir2 ? 'Belső TIR' : `${Phys.fmt(midSpec.deviationDeg, 1)}°`;
+      }
+
+      function draw() {
+        const { ctx, w, h } = Phys.setupCanvas(cv);
+        ctx.clearRect(0, 0, w, h);
+        if (st.mode === 'prism') drawPrism(ctx, w, h);
+        else drawPlane(ctx, w, h);
+      }
+
+      function setMode(mode) {
+        st.mode = mode;
+        Object.keys(modes).forEach((k) => modes[k].classList.toggle('active', k === mode));
+        const isPrism = mode === 'prism';
+        Phys.$('planeControls').style.display = isPrism ? 'none' : '';
+        Phys.$('prismControls').style.display = isPrism ? '' : 'none';
+        draw();
+      }
+
+      function setPlaneParams(mode, alpha, n1, n2) {
+        st.alpha = alpha; st.n1 = n1; st.n2 = n2;
+        const sync = (id, valId, val, txt) => {
+          const el = Phys.$(id); el.value = val; Phys.updateSliderFill(el); Phys.$(valId).textContent = txt;
+        };
+        sync('sAlpha', 'vAlpha', alpha, `${Phys.fmt(alpha, 1)}°`);
+        sync('sN1', 'vN1', n1, Phys.fmt(n1, 2));
+        sync('sN2', 'vN2', n2, Phys.fmt(n2, 2));
+        setMode(mode);
+      }
+
+      Phys.bindSlider('sAlpha', 'vAlpha', (v) => `${Phys.fmt(v, 1)}°`, (v) => { st.alpha = v; draw(); });
+      Phys.bindSlider('sN1', 'vN1', (v) => Phys.fmt(v, 2), (v) => { st.n1 = v; draw(); });
+      Phys.bindSlider('sN2', 'vN2', (v) => Phys.fmt(v, 2), (v) => { st.n2 = v; draw(); });
+      Phys.bindSlider('sApex', 'vApex', (v) => `${Phys.fmt(v, 0)}°`, (v) => { st.apex = v; draw(); });
+      Phys.bindSlider('sDisp', 'vDisp', (v) => Phys.fmt(v, 3), (v) => { st.disp = v; draw(); });
+
+      modes.plane.addEventListener('click', () => setPlaneParams('plane', 42, 1.0, 1.5));
+      modes.glassAir.addEventListener('click', () => setPlaneParams('glassAir', 42, 1.5, 1.0));
+      modes.diamond.addEventListener('click', () => setPlaneParams('diamond', 35, 2.42, 1.0));
+      modes.prism.addEventListener('click', () => {
+        st.alpha = 48;
+        Phys.$('sAlpha').value = 48;
+        Phys.updateSliderFill(Phys.$('sAlpha'));
+        Phys.$('vAlpha').textContent = '48,0°';
+        setMode('prism');
+      });
+
+      // Drag on canvas to adjust incidence angle alpha directly
+      let dragging = false;
+      function updateAlphaFromPointer(e) {
+        const rect = cv.getBoundingClientRect();
+        const x = e.clientX - rect.left, y = e.clientY - rect.top;
+        const cx = st.mode === 'prism' ? rect.width * 0.42 : rect.width * 0.5;
+        const cy = rect.height * 0.5;
+        let deg;
+        if (st.mode === 'prism') {
+          const half = ((st.apex * 0.5) * Math.PI) / 180;
+          const ang = Math.atan2(cy - y, cx - x);
+          deg = (half - ang) * (180 / Math.PI) + 15;
+        } else {
+          deg = (Math.atan2(Math.max(1, cx - x), Math.max(1, cy - y)) * 180) / Math.PI;
+        }
+        st.alpha = Math.round(Math.max(0, Math.min(85, deg)) * 2) / 2;
+        Phys.$('sAlpha').value = st.alpha;
+        Phys.updateSliderFill(Phys.$('sAlpha'));
+        Phys.$('vAlpha').textContent = `${Phys.fmt(st.alpha, 1)}°`;
+        draw();
+      }
+      cv.addEventListener('pointerdown', (e) => { dragging = true; cv.setPointerCapture(e.pointerId); updateAlphaFromPointer(e); });
+      cv.addEventListener('pointermove', (e) => { if (dragging) updateAlphaFromPointer(e); });
+      const stopDrag = () => { dragging = false; };
+      cv.addEventListener('pointerup', stopDrag);
+      cv.addEventListener('pointercancel', stopDrag);
+
+      const togglePlay = () => {
+        st.running = !st.running;
+        Phys.$('playBtn').textContent = st.running ? 'Szünet' : 'Pásztázás';
+      };
+      const resetAll = () => {
+        st.running = false;
+        Phys.$('playBtn').textContent = 'Pásztázás';
+        setPlaneParams('plane', 42, 1.0, 1.5);
+      };
+      Phys.$('playBtn').addEventListener('click', togglePlay);
+      Phys.$('resetBtn').addEventListener('click', resetAll);
+      Phys.bindShortcuts({ onPlay: togglePlay, onReset: resetAll });
+
+      let last = 0;
+      function tick(ts) {
+        if (st.running) {
+          if (!last) last = ts;
+          const dt = Math.min(0.05, (ts - last) / 1000);
+          st.alpha += st.sweepDir * dt * 14;
+          if (st.alpha >= 85) { st.alpha = 85; st.sweepDir = -1; }
+          if (st.alpha <= 0) { st.alpha = 0; st.sweepDir = 1; }
+          Phys.$('sAlpha').value = st.alpha;
+          Phys.updateSliderFill(Phys.$('sAlpha'));
+          Phys.$('vAlpha').textContent = `${Phys.fmt(st.alpha, 1)}°`;
+          draw();
+        }
+        last = ts;
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+      setMode('plane');
+      window.addEventListener('resize', draw);
+    })();
+  </script>
+</body>
+</html>

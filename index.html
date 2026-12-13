@@ -4,14 +4,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Fizika, Matematika és Geometria – Interaktív bemutatók</title>
+  <title>Fizika, Kémia, Matematika és Geometria – Interaktív bemutatók</title>
   <meta name="description"
-    content="38 interaktív fizika, matematika és 3D geometria szimuláció kivetítőre, táblára és mobilra – telepítés nélkül.">
+    content="44 interaktív fizika, kémia, matematika és 3D geometria szimuláció kivetítőre, táblára és mobilra – telepítés nélkül.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://fizikaszertar.hu/">
-  <meta property="og:title" content="Fizika, Matematika és Geometria – Interaktív szertár">
+  <meta property="og:title" content="Fizika, Kémia, Matematika és Geometria – Interaktív szertár">
   <meta property="og:description"
-    content="38 interaktív szimuláció (8–12. évfolyam fizika, matematika, 3D geometria és érettségi labor) – fizikaszertar.hu">
+    content="44 interaktív szimuláció (fizika, kémia, matematika, 3D geometria és érettségi labor) – fizikaszertar.hu">
   <meta property="og:image" content="https://fizikaszertar.hu/assets/social-preview.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://fizikaszertar.hu/assets/social-preview.png">
@@ -27,8 +27,8 @@
         <img src="assets/favicon.svg" alt="" class="brand-mark" width="48" height="48">
         <div>
           <span class="brand-pill">fizikaszertar.hu</span>
-          <h1>Fizika, Matematika és Geometria</h1>
-          <p>Interaktív órai bemutatók témakörönként, telepítés és internet nélkül.</p>
+          <h1>Fizika, Kémia, Matematika és Geometria</h1>
+          <p>44 interaktív órai bemutató témakörönként, telepítés és internet nélkül.</p>
         </div>
       </div>
       <button type="button" class="fbtn" id="themeBtn" title="Világos / Sötét kivetítő mód">☾</button>
@@ -41,6 +41,7 @@
     <button type="button" class="fbtn" data-cat="em">Elektromosság</button>
     <button type="button" class="fbtn" data-cat="modern">Optika és modern</button>
     <button type="button" class="fbtn" data-cat="astro">Csillagászat</button>
+    <button type="button" class="fbtn" data-cat="chem">Kémia</button>
     <button type="button" class="fbtn" data-cat="math">Matematika</button>
     <button type="button" class="fbtn" data-cat="geo">Geometria</button>
     <span class="sep"></span>
@@ -69,12 +70,16 @@
         { file: 'demos/10-rezges-rezonancia.html', cat: 'thermo', topic: 'Rezgések', level: 'közép', title: 'Rezgések és rezonancia', desc: 'Csillapított és kényszerrezgés, élő x(t) görbe és rezonanciagörbe.' },
         { file: 'demos/10-doppler.html', cat: 'thermo', topic: 'Hangtan', level: 'emelt', title: 'Doppler-effektus', desc: 'Mozgó hangforrás hullámfrontjai, frekvenciaeltolódás és Mach-kúp.' },
         { file: 'demos/10-allohullam.html', cat: 'thermo', topic: 'Hullámok', level: 'közép', title: 'Állóhullámok', desc: 'Felharmonikusok húron, csomópontok, duzzadóhelyek és haladó hullám komponensek.' },
+        { file: 'demos/10-kalorimetria.html', cat: 'thermo', topic: 'Hőtan', level: 'közép', title: 'Kalorimetria és halmazállapot', desc: 'Melegítési görbe T(Q), olvadás és forrás latens hője (Q = c·m·ΔT), jég → víz → gőz animáció.' },
+        { file: 'demos/11-hullamkad.html', cat: 'thermo', topic: 'Hullámok', level: 'emelt', title: '2D hullámkád', desc: 'Két pontforrás, egy rés és kettős rés interferenciája, csomóvonalak és útkülönbség-szonda.' },
 
         { file: 'demos/8-aramkor.html', cat: 'em', topic: 'Elektromosság', level: 'közép', title: 'Soros és párhuzamos áramkör', desc: 'Ohm-törvény, izzók fényereje, áramerősség-pontok és kiégett izzó teszt.' },
         { file: 'demos/11-elektromos-ter.html', cat: 'em', topic: 'Elektrosztatika', level: 'közép', title: 'Elektromos erőtér', desc: 'Töltések elhelyezése, erővonalak, térerősség-vektorok és próbatöltés.' },
         { file: 'demos/11-lorentz-ero.html', cat: 'em', topic: 'Mágnesesség', level: 'emelt', title: 'Lorentz-erő', desc: 'Töltött részecske homogén mágneses térben: körpálya, sugár és erővektor.' },
+        { file: 'demos/11-rlc-kor.html', cat: 'em', topic: 'Váltakozó áram', level: 'emelt', title: 'Soros RLC kör és fázisábra', desc: 'Forgó fázisvektorok (U_R, U_L, U_C), fázistolás φ, u(t)/i(t) hullámok és rezonanciagörbe.' },
 
         { file: 'demos/8-optikai-pad.html', cat: 'modern', topic: 'Optika', level: 'közép', title: 'Optikai pad', desc: 'Gyűjtőlencse, szórólencse és homorú tükör sugármenete, valódi és látszólagos kép.' },
+        { file: 'demos/11-fenytores-prizma.html', cat: 'modern', topic: 'Optika', level: 'közép', title: 'Fénytörés, teljes visszaverődés és prizma', desc: 'Snellius–Descartes-törvény, határszög, optikai szál és fehér fény prizmás színbontása.' },
         { file: 'demos/11-kettos-res.html', cat: 'modern', topic: 'Hullámoptika', level: 'emelt', title: 'Kettős rés és optikai rács', desc: 'Hullámhossz-függő interferenciakép, ernyőcsíkok és intenzitásgörbe.' },
         { file: 'demos/11-fotoeffektus.html', cat: 'modern', topic: 'Atomfizika', level: 'közép', title: 'Fotoeffektus', desc: 'Fotonenergia, kilépési munka, küszöbhullámhossz és kilépő elektronok.' },
         { file: 'demos/11-radioaktiv-bomlas.html', cat: 'modern', topic: 'Magfizika', level: 'közép', title: 'Radioaktív bomlás', desc: 'Sztochasztikus bomlási rács és az elméleti exponenciális görbe összehasonlítása.' },
@@ -83,11 +88,14 @@
         { file: 'demos/8-holdfazisok.html', cat: 'astro', topic: 'Csillagászat', level: 'közép', title: 'Holdfázisok és fogyatkozások', desc: 'Nap–Föld–Hold felülnézet, látható fázisok, nap- és holdfogyatkozás.' },
         { file: 'demos/9-bolygopalya.html', cat: 'astro', topic: 'Égi mechanika', level: 'közép', title: 'Bolygópálya (Kepler)', desc: 'Kör-, ellipszis- és üstököspályák, Kepler II. egyenlő területek színezve.' },
 
+        { file: 'demos/kem-molekula.html', cat: 'chem', topic: 'Kémia (3D)', level: 'közép', title: 'VSEPR 3D molekulageometria', desc: 'CO₂, BF₃, CH₄, NH₃, H₂O, SF₆ 3D-ben, nemkötő elektronpárok, kötésszög és dipóluspolaritás.' },
+
         { file: 'demos/mat-abrazolo.html', cat: 'math', topic: 'Analízis', level: 'közép', title: 'Szabad függvényábrázoló', desc: 'Tetszőleges f(x) és g(x) képlet beírása, paraméteres animáció, zérushelyek és metszéspontok.' },
         { file: 'demos/mat-fuggveny.html', cat: 'math', topic: 'Analízis', level: 'közép', title: 'Függvénytranszformációk', desc: 'Eltolás, nyújtás, tükrözés alapfüggvényeken, zérushelyekkel és Tippelj! móddal.' },
         { file: 'demos/mat-egysegkor.html', cat: 'math', topic: 'Trigonometria', level: 'közép', title: 'Egységkör és trigonometria', desc: 'Húzható szög az egységkörön, élő sin, cos és tan görbe kivetítéssel.' },
         { file: 'demos/mat-derivalt.html', cat: 'math', topic: 'Analízis', level: 'emelt', title: 'Derivált és érintő', desc: 'Szelőből érintő (h → 0 animáció), változási sebesség és f\'(x) grafikon.' },
         { file: 'demos/mat-integral.html', cat: 'math', topic: 'Analízis', level: 'emelt', title: 'Integrál – Riemann-összeg', desc: 'Terület közelítése téglalapokkal és trapézokkal, összeghatár és pontos érték.' },
+        { file: 'demos/mat-taylor-fourier.html', cat: 'math', topic: 'Analízis', level: 'emelt', title: 'Taylor-sor és Fourier-szintézis', desc: 'Maclaurin-polinomok (sin, eˣ, ln(1+x)) és négyszög-/fűrészfog-hullám harmonikus összege.' },
         { file: 'demos/mat-valoszinuseg.html', cat: 'math', topic: 'Valószínűség', level: 'közép', title: 'Valószínűségszámítás', desc: 'Kockadobás és Galton-deszka: nagy számok törvénye és binomiális eloszlás.' },
         { file: 'demos/mat-masodfoku.html', cat: 'math', topic: 'Algebra', level: 'közép', title: 'Másodfokú egyenlet és D', desc: 'Parabola, diszkrimináns (D), valós gyökök, csúcspont és Viète-formulák.' },
         { file: 'demos/mat-sikgeometria.html', cat: 'math', topic: 'Síkgeometria', level: 'közép', title: 'Háromszög és Thalesz-tétel', desc: 'Húzható csúcsok, nevezetes pontok (S, M, O, I), Euler-egyenes és Thalesz-kör.' },
@@ -118,6 +126,7 @@
         em: 'var(--c-amber)',
         modern: 'var(--c-purple)',
         astro: 'var(--c-sky)',
+        chem: 'var(--c-green)',
         math: 'var(--c-green)',
         geo: 'var(--c-orange)'
       };

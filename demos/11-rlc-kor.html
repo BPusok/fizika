@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Soros RLC váltakozó áramú kör — Fizika</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Soros RLC váltakozó áramú kör</h1>
+    <div class="toolbar">
+      <button type="button" id="preRes">Rezonancia (f = f₀)</button>
+      <button type="button" id="preInd" class="active">Induktív (X_L &gt; X_C)</button>
+      <button type="button" id="preCap">Kapacitív (X_C &gt; X_L)</button>
+      <button type="button" id="preSharp">Éles rezonancia (kis R)</button>
+      <button type="button" id="fsBtn" title="Teljes képernyő (F)">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv"></canvas>
+      </div>
+      <div class="readouts">
+        <div class="stat"><span class="label">Induktív reaktancia (X_L)</span><strong id="oXL">–</strong></div>
+        <div class="stat"><span class="label">Kapacitív reaktancia (X_C)</span><strong id="oXC">–</strong></div>
+        <div class="stat"><span class="label">Impedancia (Z)</span><strong id="oZ">–</strong></div>
+        <div class="stat"><span class="label">Áramcsúcs (I₀)</span><strong id="oI">–</strong></div>
+        <div class="stat"><span class="label">Fázisszög (φ)</span><strong id="oPhi">–</strong></div>
+        <div class="stat"><span class="label">Rezonancia (f₀)</span><strong id="oF0">–</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" id="playBtn" class="primary">Szünet</button>
+        <button type="button" id="resetBtn">Újra</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="sU"><span class="dot" style="background:var(--c-blue)"></span>Feszültségcsúcs (U₀)</label>
+          <span class="val" id="vU">24 V</span>
+        </div>
+        <input type="range" id="sU" min="5" max="50" step="1" value="24">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="sF"><span class="dot" style="background:var(--c-orange)"></span>Frekvencia (f)</label>
+          <span class="val" id="vF">80,0 Hz</span>
+        </div>
+        <input type="range" id="sF" min="15" max="200" step="0.5" value="80">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="sR"><span class="dot" style="background:var(--c-green)"></span>Ellenállás (R)</label>
+          <span class="val" id="vR">25 Ω</span>
+        </div>
+        <input type="range" id="sR" min="5" max="100" step="1" value="25">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="sL"><span class="dot" style="background:var(--c-purple)"></span>Induktivitás (L)</label>
+          <span class="val" id="vL">100 mH</span>
+        </div>
+        <input type="range" id="sL" min="20" max="300" step="5" value="100">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="sC"><span class="dot" style="background:var(--c-amber)"></span>Kapacitás (C)</label>
+          <span class="val" id="vC">40 μF</span>
+        </div>
+        <input type="range" id="sC" min="10" max="150" step="1" value="40">
+      </div>
+
+      <details>
+        <summary>Képletek</summary>
+        <div class="formulas">
+          <div><span class="c-purple">X_L</span> = ω·L, &nbsp; <span class="c-amber">X_C</span> = 1 / (ω·C)</div>
+          <div>Z = √(<span class="c-green">R</span>² + (X_L − X_C)²)</div>
+          <div><span class="c-orange">I₀</span> = <span class="c-blue">U₀</span> / Z, &nbsp; tan(φ) = (X_L − X_C) / R</div>
+          <div>f₀ = 1 / (2π·√(L·C)), &nbsp; P = ½·U₀·I₀·cos(φ)</div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>Szóköz</strong> indít/szünet · <strong>R</strong> újra · <strong>S</strong> kép mentése · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      function calcRLC(Umax, f, R, L_mH, C_uF) {
+        const omega = 2 * Math.PI * f;
+        const L = L_mH * 1e-3;
+        const C = C_uF * 1e-6;
+        const XL = omega * L;
+        const XC = 1 / (omega * C);
+        const X = XL - XC;
+        const Z = Math.hypot(R, X);
+        const Imax = Umax / Z;
+        const phi = Math.atan2(X, R);
+        const UR = Imax * R;
+        const UL = Imax * XL;
+        const UC = Imax * XC;
+        const f0 = 1 / (2 * Math.PI * Math.sqrt(L * C));
+        const cosPhi = R / Z;
+        const Pavg = 0.5 * Umax * Imax * cosPhi;
+        return { omega, XL, XC, X, Z, Imax, phi, UR, UL, UC, f0, cosPhi, Pavg };
+      }
+
+      function selfTest() {
+        const res = calcRLC(24, 100, 20, 100, 25.330295910584444);
+        console.assert(Math.abs(res.XL - res.XC) < 1e-3, 'Exact resonance XL must match XC');
+        console.assert(Math.abs(res.Z - 20) < 1e-4, 'Exact resonance Z must equal R');
+        console.assert(Math.abs(res.phi) < 1e-4, 'Exact resonance phase angle must be 0');
+
+        const ind = calcRLC(24, 140, 25, 100, 40);
+        const pyth = ind.UR * ind.UR + (ind.UL - ind.UC) * (ind.UL - ind.UC);
+        console.assert(Math.abs(pyth - 24 * 24) < 1e-6, 'Phasor triangle Pythagoras identity failed');
+        console.assert(ind.phi > 0, 'Above f0 circuit must be inductive (phi > 0)');
+
+        const cap = calcRLC(24, 40, 25, 100, 40);
+        console.assert(cap.phi < 0, 'Below f0 circuit must be capacitive (phi < 0)');
+      }
+      selfTest();
+
+      // --- DOM ---
+      const cv = Phys.$('cv');
+      const st = { Umax: 24, f: 80, R: 25, L: 100, C: 40, theta: 0.4, running: true };
+      const preBtns = [Phys.$('preRes'), Phys.$('preInd'), Phys.$('preCap'), Phys.$('preSharp')];
+
+      function clearPresets() { preBtns.forEach((b) => b.classList.remove('active')); }
+
+      function arrow(ctx, x1, y1, x2, y2, color, width, label) {
+        const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy);
+        if (len < 3) return;
+        const ang = Math.atan2(dy, dx), head = Math.min(10, len * 0.32);
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = width;
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(x2 - head * Math.cos(ang - 0.42), y2 - head * Math.sin(ang - 0.42));
+        ctx.lineTo(x2 - head * Math.cos(ang + 0.42), y2 - head * Math.sin(ang + 0.42));
+        ctx.closePath(); ctx.fill();
+        if (label) {
+          ctx.font = '700 12px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(label, x2 + Math.cos(ang) * 13, y2 + Math.sin(ang) * 13);
+        }
+        ctx.restore();
+      }
+
+      function drawPhasor(ctx, x, y, w, h, rlc) {
+        const cx = x + w * 0.5, cy = y + h * 0.53;
+        const rad = Math.max(40, Math.min(w, h) * 0.34);
+        const maxV = Math.max(st.Umax, rlc.UR, rlc.UL, rlc.UC, 1);
+        const scale = rad / maxV;
+
+        ctx.save();
+        ctx.font = '700 13px system-ui, sans-serif';
+        ctx.fillStyle = '#111111';
+        ctx.fillText('Fázordiagram (forgatott vektorok)', x + 12, y + 20);
+
+        ctx.strokeStyle = '#d4d4d4';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(x + 16, cy); ctx.lineTo(x + w - 16, cy); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(cx, y + 36); ctx.lineTo(cx, y + h - 16); ctx.stroke();
+        ctx.beginPath(); ctx.arc(cx, cy, st.Umax * scale, 0, Math.PI * 2); ctx.stroke();
+
+        const t = st.theta;
+        const pt = (mag, ang) => ({ x: cx + mag * Math.cos(ang), y: cy - mag * Math.sin(ang) });
+        const pUR = pt(rlc.UR * scale, t);
+        const pUL = pt(rlc.UL * scale, t + Math.PI / 2);
+        const pUC = pt(rlc.UC * scale, t - Math.PI / 2);
+        const pU = pt(st.Umax * scale, t + rlc.phi);
+        const pI = pt(rad * 0.58, t);
+
+        // Shaded phase angle sector between I/UR and total U
+        if (Math.abs(rlc.phi) > 0.015) {
+          ctx.fillStyle = rlc.phi > 0 ? 'rgba(204, 121, 167, 0.22)' : 'rgba(86, 180, 233, 0.24)';
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.arc(cx, cy, rad * 0.38, -t, -(t + rlc.phi), rlc.phi > 0);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // Dashed vector addition guides from UR tip to resultant U
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = '#737373';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(pUR.x, pUR.y);
+        ctx.lineTo(pU.x, pU.y);
+        ctx.stroke();
+        ctx.restore();
+
+        arrow(ctx, cx, cy, pUL.x, pUL.y, '#cc79a7', 2, 'U_L');
+        arrow(ctx, cx, cy, pUC.x, pUC.y, '#e69f00', 2, 'U_C');
+        arrow(ctx, cx, cy, pUR.x, pUR.y, '#009e73', 2.4, 'U_R');
+        arrow(ctx, cx, cy, pU.x, pU.y, '#0072b2', 3, 'U');
+        arrow(ctx, cx, cy, pI.x, pI.y, '#d55e00', 2.4, 'I');
+
+        const kind = Math.abs(rlc.X) < 0.2 ? 'Rezonancia (φ ≈ 0°)' : (rlc.X > 0 ? 'Induktív (U siet)' : 'Kapacitív (I siet)');
+        ctx.font = '600 12px ui-monospace, monospace';
+        ctx.fillStyle = '#525252';
+        ctx.fillText(kind, x + 12, y + h - 10);
+        ctx.restore();
+      }
+
+      function drawWaves(ctx, x, y, w, h, rlc) {
+        const px0 = x + 36, pw = Math.max(60, w - 52), py0 = y + 34, ph = Math.max(50, h - 52);
+        const cy = py0 + ph * 0.5, ampU = ph * 0.42;
+        const iMaxScale = Math.max(rlc.Imax, st.Umax / 25, 0.2);
+        const ampI = ph * 0.36;
+
+        ctx.save();
+        ctx.font = '700 13px system-ui, sans-serif';
+        ctx.fillStyle = '#111111';
+        ctx.fillText('Időfüggvények: u(t) és i(t)', x + 12, y + 20);
+
+        ctx.strokeStyle = '#d4d4d4';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(px0, cy); ctx.lineTo(px0 + pw, cy); ctx.stroke();
+
+        const cycles = 2;
+        const plotWave = (color, amp, phaseShift) => {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          for (let i = 0; i <= pw; i += 2) {
+            const ang = st.theta + (i / pw) * cycles * Math.PI * 2 + phaseShift;
+            const py = cy - Math.sin(ang) * amp;
+            if (i === 0) ctx.moveTo(px0 + i, py); else ctx.lineTo(px0 + i, py);
+          }
+          ctx.stroke();
+        };
+        plotWave('#0072b2', ampU, rlc.phi);
+        plotWave('#d55e00', ampI * (rlc.Imax / iMaxScale), 0);
+
+        // Live marker dots at left origin (matching current phasor vertical projection)
+        const uy = cy - Math.sin(st.theta + rlc.phi) * ampU;
+        const iy = cy - Math.sin(st.theta) * ampI * (rlc.Imax / iMaxScale);
+        ctx.fillStyle = '#0072b2';
+        ctx.beginPath(); ctx.arc(px0, uy, 4.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#d55e00';
+        ctx.beginPath(); ctx.arc(px0, iy, 4.5, 0, Math.PI * 2); ctx.fill();
+
+        ctx.font = '600 11px system-ui, sans-serif';
+        ctx.fillStyle = '#0072b2'; ctx.fillText('u(t)', x + w - 70, y + 20);
+        ctx.fillStyle = '#d55e00'; ctx.fillText('i(t)', x + w - 36, y + 20);
+        ctx.restore();
+      }
+
+      function drawResonance(ctx, x, y, w, h, rlc) {
+        const px0 = x + 46, py0 = y + 32, pw = Math.max(60, w - 64), ph = Math.max(50, h - 58);
+        const fMin = 15, fMax = 200;
+        const maxI = st.Umax / st.R;
+
+        ctx.save();
+        ctx.font = '700 13px system-ui, sans-serif';
+        ctx.fillStyle = '#111111';
+        ctx.fillText('Rezonanciagörbe: I₀(f)', x + 12, y + 20);
+
+        ctx.strokeStyle = '#d4d4d4';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(px0, py0); ctx.lineTo(px0, py0 + ph); ctx.lineTo(px0 + pw, py0 + ph);
+        ctx.stroke();
+
+        const mapX = (f) => px0 + ((f - fMin) / (fMax - fMin)) * pw;
+        const mapY = (I) => py0 + ph - Math.min(1, I / maxI) * (ph - 6);
+
+        if (rlc.f0 >= fMin && rlc.f0 <= fMax) {
+          const fx = mapX(rlc.f0);
+          ctx.save();
+          ctx.setLineDash([5, 4]);
+          ctx.strokeStyle = '#009e73';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.moveTo(fx, py0); ctx.lineTo(fx, py0 + ph); ctx.stroke();
+          ctx.restore();
+          ctx.font = '600 11px ui-monospace, monospace';
+          ctx.fillStyle = '#009e73';
+          ctx.fillText(`f₀=${Phys.fmt(rlc.f0, 1)} Hz`, Math.min(px0 + pw - 76, fx + 4), py0 + 12);
+        }
+
+        ctx.strokeStyle = '#0072b2';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        for (let i = 0; i <= 140; i++) {
+          const f = fMin + (i / 140) * (fMax - fMin);
+          const I = calcRLC(st.Umax, f, st.R, st.L, st.C).Imax;
+          const gx = mapX(f), gy = mapY(I);
+          if (i === 0) ctx.moveTo(gx, gy); else ctx.lineTo(gx, gy);
+        }
+        ctx.stroke();
+
+        const curX = mapX(st.f), curY = mapY(rlc.Imax);
+        ctx.fillStyle = '#d55e00';
+        ctx.beginPath(); ctx.arc(curX, curY, 5.5, 0, Math.PI * 2); ctx.fill();
+
+        ctx.font = '600 11px ui-monospace, monospace';
+        ctx.fillStyle = '#737373';
+        ctx.fillText(`${fMin} Hz`, px0, py0 + ph + 15);
+        ctx.fillText(`${fMax} Hz`, px0 + pw - 40, py0 + ph + 15);
+        ctx.fillText(`${Phys.fmt(maxI, 2)} A`, x + 4, py0 + 10);
+        ctx.restore();
+      }
+
+      function draw() {
+        const { ctx, w, h } = Phys.setupCanvas(cv);
+        ctx.clearRect(0, 0, w, h);
+        const rlc = calcRLC(st.Umax, st.f, st.R, st.L, st.C);
+
+        ctx.strokeStyle = '#e5e5e5';
+        ctx.lineWidth = 1;
+        if (w < 580) {
+          const h1 = h * 0.42, h2 = h * 0.29;
+          ctx.beginPath();
+          ctx.moveTo(0, h1); ctx.lineTo(w, h1);
+          ctx.moveTo(0, h1 + h2); ctx.lineTo(w, h1 + h2);
+          ctx.stroke();
+          drawPhasor(ctx, 0, 0, w, h1, rlc);
+          drawWaves(ctx, 0, h1, w, h2, rlc);
+          drawResonance(ctx, 0, h1 + h2, w, h - h1 - h2, rlc);
+        } else {
+          const leftW = w * 0.44, rightW = w - leftW, halfH = h * 0.5;
+          ctx.beginPath();
+          ctx.moveTo(leftW, 0); ctx.lineTo(leftW, h);
+          ctx.moveTo(leftW, halfH); ctx.lineTo(w, halfH);
+          ctx.stroke();
+          drawPhasor(ctx, 0, 0, leftW, h, rlc);
+          drawWaves(ctx, leftW, 0, rightW, halfH, rlc);
+          drawResonance(ctx, leftW, halfH, rightW, h - halfH, rlc);
+        }
+
+        Phys.$('oXL').textContent = `${Phys.fmt(rlc.XL, 1)} Ω`;
+        Phys.$('oXC').textContent = `${Phys.fmt(rlc.XC, 1)} Ω`;
+        Phys.$('oZ').textContent = `${Phys.fmt(rlc.Z, 1)} Ω`;
+        Phys.$('oI').textContent = `${Phys.fmt(rlc.Imax, 2)} A`;
+        Phys.$('oPhi').textContent = `${Phys.fmt(rlc.phi * 180 / Math.PI, 1)}°`;
+        Phys.$('oF0').textContent = `${Phys.fmt(rlc.f0, 1)} Hz`;
+      }
+
+      function applyPreset(btn, Umax, f, R, L, C) {
+        clearPresets();
+        btn.classList.add('active');
+        st.Umax = Umax; st.f = f; st.R = R; st.L = L; st.C = C;
+        const setSl = (id, valId, val, txt) => {
+          const el = Phys.$(id);
+          el.value = val;
+          Phys.updateSliderFill(el);
+          Phys.$(valId).textContent = txt;
+        };
+        setSl('sU', 'vU', Umax, `${Phys.fmt(Umax, 0)} V`);
+        setSl('sF', 'vF', f, `${Phys.fmt(f, 1)} Hz`);
+        setSl('sR', 'vR', R, `${Phys.fmt(R, 0)} Ω`);
+        setSl('sL', 'vL', L, `${Phys.fmt(L, 0)} mH`);
+        setSl('sC', 'vC', C, `${Phys.fmt(C, 0)} μF`);
+        draw();
+      }
+
+      Phys.bindSlider('sU', 'vU', (v) => `${Phys.fmt(v, 0)} V`, (v) => { clearPresets(); st.Umax = v; draw(); });
+      Phys.bindSlider('sF', 'vF', (v) => `${Phys.fmt(v, 1)} Hz`, (v) => { clearPresets(); st.f = v; draw(); });
+      Phys.bindSlider('sR', 'vR', (v) => `${Phys.fmt(v, 0)} Ω`, (v) => { clearPresets(); st.R = v; draw(); });
+      Phys.bindSlider('sL', 'vL', (v) => `${Phys.fmt(v, 0)} mH`, (v) => { clearPresets(); st.L = v; draw(); });
+      Phys.bindSlider('sC', 'vC', (v) => `${Phys.fmt(v, 0)} μF`, (v) => { clearPresets(); st.C = v; draw(); });
+
+      Phys.$('preRes').addEventListener('click', () => {
+        const f0 = Math.round(calcRLC(st.Umax, st.f, st.R, 100, 40).f0 * 2) / 2;
+        applyPreset(Phys.$('preRes'), 24, f0, 25, 100, 40);
+      });
+      Phys.$('preInd').addEventListener('click', () => applyPreset(Phys.$('preInd'), 24, 130, 25, 120, 40));
+      Phys.$('preCap').addEventListener('click', () => applyPreset(Phys.$('preCap'), 24, 40, 25, 100, 40));
+      Phys.$('preSharp').addEventListener('click', () => {
+        const f0 = Math.round(calcRLC(st.Umax, st.f, 6, 150, 25).f0 * 2) / 2;
+        applyPreset(Phys.$('preSharp'), 20, f0, 6, 150, 25);
+      });
+
+      const togglePlay = () => {
+        st.running = !st.running;
+        Phys.$('playBtn').textContent = st.running ? 'Szünet' : 'Indít';
+      };
+      const resetAll = () => {
+        st.theta = 0.4;
+        applyPreset(Phys.$('preInd'), 24, 80, 25, 100, 40);
+      };
+      Phys.$('playBtn').addEventListener('click', togglePlay);
+      Phys.$('resetBtn').addEventListener('click', resetAll);
+      Phys.bindShortcuts({ onPlay: togglePlay, onReset: resetAll });
+
+      let last = 0;
+      function tick(ts) {
+        if (st.running) {
+          if (!last) last = ts;
+          const dt = Math.min(0.05, (ts - last) / 1000);
+          // shortcut: visual angular speed scaled down so 15-200 Hz phasors stay legible
+          st.theta = (st.theta + dt * (1.1 + st.f * 0.014)) % (Math.PI * 2);
+          draw();
+        }
+        last = ts;
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+      window.addEventListener('resize', draw);
+      draw();
+    })();
+  </script>
+</body>
+</html>

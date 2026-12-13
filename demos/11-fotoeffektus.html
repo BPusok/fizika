@@ -319,7 +319,7 @@
       ctx.fillRect(anodeX, plateTop + 10, 10, plateBot - plateTop - 20);
       ctx.fillText('Anód', anodeX + 5, plateBot + 42);
 
-      // Photons (wavepackets)
+      // Photons (Gaussian-enveloped wavepackets)
       for (const p of photons) {
         const col = wavelengthToColor(p.lam);
         const ang = Math.atan2(p.vy, p.vx);
@@ -329,15 +329,16 @@
         ctx.strokeStyle = col;
         ctx.lineWidth = 2.4;
         ctx.beginPath();
-        for (let s = -18; s <= 0; s += 2) {
-          const wy = Math.sin(s * 0.7) * 4.5;
-          if (s === -18) ctx.moveTo(s, wy);
+        for (let s = -22; s <= 0; s += 1.5) {
+          const env = Math.exp(-((s + 11) * (s + 11)) / 48);
+          const wy = Math.sin(s * 0.85) * 5.2 * env;
+          if (s === -22) ctx.moveTo(s, wy);
           else ctx.lineTo(s, wy);
         }
         ctx.stroke();
         ctx.fillStyle = col;
         ctx.beginPath();
-        ctx.moveTo(5, 0); ctx.lineTo(-2, -4); ctx.lineTo(-2, 4); ctx.closePath();
+        ctx.moveTo(5, 0); ctx.lineTo(-2, -3.5); ctx.lineTo(-2, 3.5); ctx.closePath();
         ctx.fill();
         ctx.restore();
       }
@@ -352,8 +353,19 @@
         ctx.stroke();
       }
 
-      // Electrons
+      // Electrons with smooth velocity wake
       for (const e of electrons) {
+        const wakeX = -e.vx * 0.06;
+        const wakeY = -e.vy * 0.06;
+        ctx.save();
+        ctx.strokeStyle = '#0072b2';
+        ctx.globalAlpha = 0.28;
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(e.x + wakeX, e.y + wakeY);
+        ctx.lineTo(e.x, e.y);
+        ctx.stroke();
+        ctx.restore();
         ctx.fillStyle = '#0072b2';
         ctx.beginPath();
         ctx.arc(e.x, e.y, 7, 0, Math.PI * 2);

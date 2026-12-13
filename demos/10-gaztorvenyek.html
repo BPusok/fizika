@@ -307,16 +307,32 @@
       ctx.fillStyle = `rgb(${tintR},${tintG},${tintB})`;
       ctx.fillRect(cylX, pistonY, cylW, gasH);
 
-      // Particles
+      // Particles with velocity motion-blur tails
       const speedScale = Math.sqrt(state.T / 300);
       const r = 4.5;
       for (const pt of state.particles) {
         const px = cylX + r + pt.nx * (cylW - 2 * r);
         const py = pistonY + r + pt.ny * Math.max(2, gasH - 2 * r);
         const spd = Math.hypot(pt.vx, pt.vy) * speedScale;
-        ctx.fillStyle = speedColor(spd);
+        const col = speedColor(spd);
+        const tailDx = pt.vx * speedScale * 7.5;
+        const tailDy = pt.vy * speedScale * 7.5;
+        ctx.save();
+        ctx.globalAlpha = 0.28;
+        ctx.strokeStyle = col;
+        ctx.lineWidth = r * 1.45;
+        ctx.beginPath();
+        ctx.moveTo(px - tailDx, py - tailDy);
+        ctx.lineTo(px, py);
+        ctx.stroke();
+        ctx.restore();
+        ctx.fillStyle = col;
         ctx.beginPath();
         ctx.arc(px, py, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.55)';
+        ctx.beginPath();
+        ctx.arc(px - 1.3, py - 1.3, 1.3, 0, Math.PI * 2);
         ctx.fill();
       }
 

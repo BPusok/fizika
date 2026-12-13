@@ -117,6 +117,17 @@
     if (toolbar) {
       const fsBtn = $('fsBtn');
 
+      if (!$('shotBtn') && document.querySelector('.canvas-wrap canvas')) {
+        const sBtn = document.createElement('button');
+        sBtn.type = 'button';
+        sBtn.id = 'shotBtn';
+        sBtn.className = 'icon-btn';
+        sBtn.textContent = '📷';
+        sBtn.title = 'Képernyőkép mentése PNG-ként (S)';
+        sBtn.addEventListener('click', exportPNG);
+        toolbar.insertBefore(sBtn, fsBtn || null);
+      }
+
       if (!$('presenterBtn') && document.querySelector('aside')) {
         const pBtn = document.createElement('button');
         pBtn.type = 'button';
@@ -161,7 +172,71 @@
     }
     const ctx = canvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
     return { ctx, w, h };
+  }
+
+  // Export crisp hi-DPI classroom PNG with Swiss dot-grid background & optional graph strip
+  function exportPNG() {
+    const mainCv = document.querySelector('.canvas-wrap canvas');
+    if (!mainCv) return;
+    const graphCv = $('graphCanvas');
+    const hasGraph = !!(graphCv && graphCv.width > 0 && graphCv.height > 0);
+    const dpr = window.devicePixelRatio || 1;
+    const pad = hasGraph ? Math.round(12 * dpr) : 0;
+    const graphTargetH = hasGraph ? Math.round(graphCv.height * (mainCv.width / Math.max(1, graphCv.width))) : 0;
+    const out = document.createElement('canvas');
+    out.width = mainCv.width;
+    out.height = mainCv.height + (hasGraph ? graphTargetH + pad : 0);
+    const octx = out.getContext('2d');
+
+    const isDark = document.documentElement.dataset.theme === 'dark';
+    const keepDark = mainCv.hasAttribute('data-keep-dark');
+    octx.fillStyle = isDark ? '#141417' : '#ffffff';
+    octx.fillRect(0, 0, out.width, out.height);
+
+    const step = Math.round(18 * dpr);
+    const dotR = Math.max(1, 0.85 * dpr);
+    octx.fillStyle = isDark ? '#27272a' : '#e5e5e5';
+    for (let y = Math.floor(step / 2); y < out.height; y += step) {
+      for (let x = Math.floor(step / 2); x < out.width; x += step) {
+        octx.beginPath();
+        octx.arc(x, y, dotR, 0, Math.PI * 2);
+        octx.fill();
+      }
+    }
+
+    const drawSource = (src, yOff, targetW, targetH, applyInvert) => {
+      octx.save();
+      if (applyInvert) octx.filter = 'invert(0.92) hue-rotate(180deg)';
+      octx.drawImage(src, 0, yOff, targetW, targetH);
+      octx.restore();
+    };
+    drawSource(mainCv, 0, mainCv.width, mainCv.height, isDark && !keepDark);
+
+    if (hasGraph) {
+      octx.fillStyle = isDark ? '#27272a' : '#e5e5e5';
+      octx.fillRect(0, mainCv.height, out.width, Math.max(1, Math.round(dpr)));
+      drawSource(graphCv, mainCv.height + pad, out.width, graphTargetH, isDark);
+    }
+
+    const title = (document.querySelector('header h1') && document.querySelector('header h1').textContent) || 'Fizikaszertár';
+    octx.save();
+    octx.font = `600 ${Math.round(12 * dpr)}px ui-monospace, SFMono-Regular, Consolas, monospace`;
+    octx.fillStyle = isDark ? 'rgba(244,244,245,0.52)' : 'rgba(17,17,17,0.45)';
+    octx.textAlign = 'right';
+    octx.textBaseline = 'bottom';
+    octx.fillText(`fizikaszertar.hu · ${title}`, out.width - Math.round(12 * dpr), out.height - Math.round(8 * dpr));
+    octx.restore();
+
+    const slug = (location.pathname.split('/').pop() || 'fizikaszertar').replace(/\.html$/i, '');
+    const a = document.createElement('a');
+    a.download = `${slug}.png`;
+    a.href = out.toDataURL('image/png');
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
   }
 
   function drawArrow(ctx, x1, y1, x2, y2, color, label, lineWidth = 2.5) {
@@ -290,9 +365,10 @@
     const fsBtn = $('fsBtn');
     if (fsBtn) fsBtn.addEventListener('click', toggleFullscreen);
     window.addEventListener('keydown', (e) => {
-      if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
       if (e.code === 'Space' && onPlay) { e.preventDefault(); onPlay(); }
       else if ((e.key === 'r' || e.key === 'R') && onReset) onReset();
+      else if (e.key === 's' || e.key === 'S') exportPNG();
       else if (e.key === 'f' || e.key === 'F') toggleFullscreen();
       else if (e.key === 'h' || e.key === 'H') togglePresenter();
     });
@@ -301,6 +377,6 @@
 
   global.Phys = {
     $, fmt, setupCanvas, drawArrow, shadeColor, faceNormal, attachOrbit,
-    bindSlider, updateSliderFill, toggleFullscreen, toggleTheme, togglePresenter, bindShortcuts
+    bindSlider, updateSliderFill, toggleFullscreen, toggleTheme, togglePresenter, exportPNG, bindShortcuts
   };
 })(window);

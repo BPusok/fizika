@@ -1,0 +1,537 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Taylor-sor és Fourier-szintézis</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Taylor-sor és Fourier-szintézis</h1>
+    <div class="toolbar">
+      <button type="button" id="preSin" class="active">Taylor: sin(x)</button>
+      <button type="button" id="preExp">Taylor: eˣ</button>
+      <button type="button" id="preLn">Taylor: ln(1+x)</button>
+      <button type="button" id="preSq">Fourier: Négyszög</button>
+      <button type="button" id="preSaw">Fourier: Fűrészfog</button>
+      <button type="button" id="preTri">Fourier: Háromszög</button>
+      <button type="button" id="fsBtn" title="Teljes képernyő (F)">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv"></canvas>
+        <div class="overlay-hint" id="hint">Húzd a narancssárga x pontot a grafikonon a hiba vizsgálatához</div>
+      </div>
+      <div class="readouts">
+        <div class="stat"><span class="label">Tagok száma (N)</span><strong id="oN">4</strong></div>
+        <div class="stat"><span class="label">Pontos f(x)</span><strong id="oExact">0,9320</strong></div>
+        <div class="stat"><span class="label">Közelítés Sₙ(x)</span><strong id="oApprox">0,9314</strong></div>
+        <div class="stat"><span class="label">Hiba |Δ|</span><strong id="oErr">0,0006</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" id="playBtn" class="primary">Tagok építése</button>
+        <button type="button" id="resetBtn">Újra</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="sN"><span class="dot" style="background:var(--c-blue)"></span>Tagok száma (N)</label>
+          <span class="val" id="vN">4</span>
+        </div>
+        <input type="range" id="sN" min="1" max="20" step="1" value="4">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="sX"><span class="dot" style="background:var(--c-orange)"></span>Vizsgált pont (x)</label>
+          <span class="val" id="vX">1,20</span>
+        </div>
+        <input type="range" id="sX" min="-4.5" max="4.5" step="0.05" value="1.2">
+      </div>
+
+      <label class="toggle-row">
+        <input type="checkbox" id="chkTerms">
+        <span><span class="dot" style="background:var(--c-green)"></span>Egyedi tagok / felharmonikusok mutatása</span>
+      </label>
+
+      <details>
+        <summary>Képletek</summary>
+        <div class="formulas">
+          <div>sin x = Σ (−1)ᵏ · x²ᵏ⁺¹ / (2k+1)!</div>
+          <div>eˣ = Σ xᵏ / k! &nbsp;|&nbsp; ln(1+x) = Σ (−1)ᵏ⁻¹ · xᵏ / k (|x|&lt;1)</div>
+          <div>Négyszög: (4/π) Σ sin((2m−1)x) / (2m−1)</div>
+          <div>Fűrészfog: (2/π) Σ (−1)ⁿ⁺¹ sin(nx) / n</div>
+          <div>Háromszög: (8/π²) Σ (−1)ᵐ⁻¹ sin((2m−1)x) / (2m−1)²</div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>Szóköz</strong> építés/szünet · <strong>R</strong> újra · <strong>S</strong> kép mentése · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      // --- Pure math: Taylor & Fourier partial sums ---
+      function wrapPi(x) {
+        const twoPi = 2 * Math.PI;
+        return ((x + Math.PI) % twoPi + twoPi) % twoPi - Math.PI;
+      }
+
+      function evalSeries(kind, fnKey, N, x) {
+        const coeffs = [];
+        let exact = NaN;
+        let approx = 0;
+
+        if (kind === 'taylor') {
+          if (fnKey === 'sin') {
+            exact = Math.sin(x);
+            let term = x;
+            let coeff = 1;
+            for (let k = 0; k < N; k++) {
+              if (k > 0) {
+                const d = 2 * k * (2 * k + 1);
+                coeff = -coeff / d;
+                term = (-term * x * x) / d;
+              }
+              coeffs.push({ k: 2 * k + 1, amp: coeff, term });
+              approx += term;
+            }
+          } else if (fnKey === 'cos') {
+            exact = Math.cos(x);
+            let term = 1;
+            let coeff = 1;
+            for (let k = 0; k < N; k++) {
+              if (k > 0) {
+                const d = (2 * k - 1) * (2 * k);
+                coeff = -coeff / d;
+                term = (-term * x * x) / d;
+              }
+              coeffs.push({ k: 2 * k, amp: coeff, term });
+              approx += term;
+            }
+          } else if (fnKey === 'exp') {
+            exact = Math.exp(x);
+            let term = 1;
+            let coeff = 1;
+            for (let k = 0; k < N; k++) {
+              if (k > 0) {
+                coeff /= k;
+                term = (term * x) / k;
+              }
+              coeffs.push({ k, amp: coeff, term });
+              approx += term;
+            }
+          } else if (fnKey === 'ln1p') {
+            exact = x > -1 ? Math.log(1 + x) : NaN;
+            let powX = x;
+            for (let k = 1; k <= N; k++) {
+              if (k > 1) powX *= x;
+              const sgn = k % 2 === 1 ? 1 : -1;
+              const amp = sgn / k;
+              const term = amp * powX;
+              coeffs.push({ k, amp, term });
+              approx += term;
+            }
+          }
+        } else if (kind === 'fourier') {
+          const xr = wrapPi(x);
+          if (fnKey === 'square') {
+            const s = Math.sin(x);
+            exact = Math.abs(s) < 1e-9 ? 0 : (s > 0 ? 1 : -1);
+            for (let m = 1; m <= N; m++) {
+              const n = 2 * m - 1;
+              const amp = 4 / (Math.PI * n);
+              const term = amp * Math.sin(n * x);
+              coeffs.push({ k: n, amp, term });
+              approx += term;
+            }
+          } else if (fnKey === 'sawtooth') {
+            exact = xr / Math.PI;
+            for (let n = 1; n <= N; n++) {
+              const amp = (2 / (n * Math.PI)) * (n % 2 === 1 ? 1 : -1);
+              const term = amp * Math.sin(n * x);
+              coeffs.push({ k: n, amp, term });
+              approx += term;
+            }
+          } else if (fnKey === 'triangle') {
+            exact = (2 / Math.PI) * Math.asin(Math.sin(x));
+            for (let m = 1; m <= N; m++) {
+              const n = 2 * m - 1;
+              const sgn = m % 2 === 1 ? 1 : -1;
+              const amp = (8 * sgn) / (Math.PI * Math.PI * n * n);
+              const term = amp * Math.sin(n * x);
+              coeffs.push({ k: n, amp, term });
+              approx += term;
+            }
+          }
+        }
+
+        return { exact, approx, coeffs };
+      }
+
+      function selfTest() {
+        const exp12 = evalSeries('taylor', 'exp', 12, 1);
+        console.assert(Math.abs(exp12.approx - Math.E) < 1e-7, 'Taylor exp(1) N=12 accuracy');
+
+        const sin6 = evalSeries('taylor', 'sin', 6, Math.PI * 0.5);
+        console.assert(Math.abs(sin6.approx - 1) < 1e-6, 'Taylor sin(pi/2) N=6 accuracy');
+
+        const cos6 = evalSeries('taylor', 'cos', 6, 0);
+        console.assert(Math.abs(cos6.approx - 1) < 1e-12, 'Taylor cos(0)');
+
+        const sq15 = evalSeries('fourier', 'square', 15, Math.PI * 0.5);
+        console.assert(Math.abs(sq15.approx - 1) < 0.05, 'Fourier square(pi/2) N=15 within 0.05');
+
+        // Exact 8 odd-harmonic Fourier triangle sum at pi/2 is ~0.9747 (tail sum < 0.03; N=25 reaches < 0.01)
+        const tri8 = evalSeries('fourier', 'triangle', 8, Math.PI * 0.5);
+        console.assert(Math.abs(tri8.approx - 1) < 0.03, 'Fourier triangle(pi/2) N=8 convergence');
+        const tri25 = evalSeries('fourier', 'triangle', 25, Math.PI * 0.5);
+        console.assert(Math.abs(tri25.approx - 1) < 0.01, 'Fourier triangle(pi/2) N=25 within 0.01');
+      }
+      selfTest();
+
+      // --- DOM ---
+      const { $, fmt, setupCanvas, bindSlider, updateSliderFill, bindShortcuts } = window.Phys;
+      const cv = $('cv');
+
+      const PRESETS = {
+        preSin: { kind: 'taylor', fn: 'sin', yLim: 2.2 },
+        preExp: { kind: 'taylor', fn: 'exp', yLim: 6.5 },
+        preLn:  { kind: 'taylor', fn: 'ln1p', yLim: 2.8 },
+        preSq:  { kind: 'fourier', fn: 'square', yLim: 1.7 },
+        preSaw: { kind: 'fourier', fn: 'sawtooth', yLim: 1.7 },
+        preTri: { kind: 'fourier', fn: 'triangle', yLim: 1.7 }
+      };
+
+      const TERM_COLORS = ['#009e73', '#cc79a7', '#e69f00', '#56b4e9'];
+
+      const st = {
+        kind: 'taylor',
+        fn: 'sin',
+        yLim: 2.2,
+        N: 4,
+        x: 1.2,
+        showTerms: false,
+        building: false,
+        accum: 0
+      };
+
+      const X_MIN = -4.8;
+      const X_MAX = 4.8;
+
+      function plotRect(w, h) {
+        const padL = 44, padR = 20, padT = 24, padB = 32;
+        return { x: padL, y: padT, w: Math.max(100, w - padL - padR), h: Math.max(100, h - padT - padB) };
+      }
+
+      function toCanvas(box, x, y, yLim) {
+        const sx = box.x + ((x - X_MIN) / (X_MAX - X_MIN)) * box.w;
+        const sy = box.y + (0.5 - y / (2 * yLim)) * box.h;
+        return { sx, sy };
+      }
+
+      function drawAxes(ctx, box, yLim) {
+        const origin = toCanvas(box, 0, 0, yLim);
+        ctx.save();
+        ctx.strokeStyle = '#d4d4d4';
+        ctx.lineWidth = 1;
+        ctx.font = '12px ui-monospace, Consolas, monospace';
+        ctx.fillStyle = '#737373';
+
+        // X ticks: multiples of pi/2 in Fourier mode, integers in Taylor mode
+        const xTicks = st.kind === 'fourier'
+          ? [[-Math.PI * 1.5, '-3π/2'], [-Math.PI, '-π'], [-Math.PI * 0.5, '-π/2'], [Math.PI * 0.5, 'π/2'], [Math.PI, 'π'], [Math.PI * 1.5, '3π/2']]
+          : [[-4, '-4'], [-3, '-3'], [-2, '-2'], [-1, '-1'], [1, '1'], [2, '2'], [3, '3'], [4, '4']];
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        for (const [xv, label] of xTicks) {
+          const p = toCanvas(box, xv, 0, yLim);
+          ctx.beginPath(); ctx.moveTo(p.sx, box.y); ctx.lineTo(p.sx, box.y + box.h); ctx.stroke();
+          ctx.fillText(label, p.sx, Math.min(box.y + box.h + 4, origin.sy + 6));
+        }
+
+        const yStep = yLim > 4 ? 2 : 1;
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        for (let yv = -Math.floor(yLim); yv <= Math.floor(yLim); yv += yStep) {
+          if (yv === 0) continue;
+          const p = toCanvas(box, 0, yv, yLim);
+          ctx.beginPath(); ctx.moveTo(box.x, p.sy); ctx.lineTo(box.x + box.w, p.sy); ctx.stroke();
+          ctx.fillText(String(yv), Math.max(box.x - 6, origin.sx - 6), p.sy);
+        }
+
+        // Main axes
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(box.x, origin.sy); ctx.lineTo(box.x + box.w, origin.sy);
+        ctx.moveTo(origin.sx, box.y); ctx.lineTo(origin.sx, box.y + box.h);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawConvergenceBand(ctx, box, yLim) {
+        if (st.kind !== 'taylor' || st.fn !== 'ln1p') return;
+        const left = toCanvas(box, -1, 0, yLim).sx;
+        const right = toCanvas(box, 1, 0, yLim).sx;
+        ctx.save();
+        ctx.fillStyle = 'rgba(0, 158, 115, 0.08)';
+        ctx.fillRect(left, box.y, right - left, box.h);
+        ctx.strokeStyle = '#009e73';
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(left, box.y); ctx.lineTo(left, box.y + box.h);
+        ctx.moveTo(right, box.y); ctx.lineTo(right, box.y + box.h);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#009e73';
+        ctx.font = '600 11px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('konvergencia |x| < 1', (left + right) * 0.5, box.y + 14);
+        ctx.restore();
+      }
+
+      function drawCoeffInset(ctx, box, coeffs) {
+        const iw = Math.min(200, Math.max(130, box.w * 0.28));
+        const ih = 78;
+        const ix = box.x + box.w - iw - 8;
+        const iy = box.y + 8;
+
+        ctx.save();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+        ctx.strokeStyle = '#d4d4d4';
+        ctx.lineWidth = 1;
+        ctx.fillRect(ix, iy, iw, ih);
+        ctx.strokeRect(ix, iy, iw, ih);
+
+        ctx.fillStyle = '#525252';
+        ctx.font = '600 10px ui-monospace, Consolas, monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText(st.kind === 'fourier' ? 'Felharmonikusok |bₖ|' : 'Együtthatók |cₖ|', ix + 7, iy + 13);
+
+        const maxAmp = Math.max(1e-6, ...coeffs.map((c) => Math.abs(c.amp)));
+        const plotW = iw - 14;
+        const plotH = ih - 28;
+        const baseY = iy + ih - 8;
+        const step = plotW / Math.max(1, coeffs.length);
+        const bw = Math.max(2, step * 0.72);
+
+        for (let i = 0; i < coeffs.length; i++) {
+          const a = Math.abs(coeffs[i].amp);
+          const bh = Math.max(1.5, (a / maxAmp) * plotH);
+          ctx.fillStyle = coeffs[i].amp >= 0 ? '#0072b2' : '#d55e00';
+          ctx.fillRect(ix + 7 + i * step, baseY - bh, bw, bh);
+        }
+        ctx.restore();
+      }
+
+      function draw() {
+        const { ctx, w, h } = setupCanvas(cv);
+        ctx.clearRect(0, 0, w, h);
+
+        const box = plotRect(w, h);
+        const yLim = st.yLim;
+
+        drawConvergenceBand(ctx, box, yLim);
+        drawAxes(ctx, box, yLim);
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(box.x, box.y, box.w, box.h);
+        ctx.clip();
+
+        const samples = Math.min(480, Math.max(220, Math.floor(box.w)));
+        const ptsExact = [];
+        const ptsApprox = [];
+        const termPaths = st.showTerms ? Array.from({ length: st.N }, () => []) : null;
+
+        for (let i = 0; i <= samples; i++) {
+          const x = X_MIN + (i / samples) * (X_MAX - X_MIN);
+          const res = evalSeries(st.kind, st.fn, st.N, x);
+          ptsExact.push({ x, y: res.exact });
+          ptsApprox.push({ x, y: res.approx });
+          if (termPaths) {
+            for (let k = 0; k < res.coeffs.length; k++) {
+              termPaths[k].push({ x, y: res.coeffs[k].term });
+            }
+          }
+        }
+
+        // Individual terms / harmonics (faint)
+        if (termPaths) {
+          ctx.lineWidth = 1.4;
+          ctx.globalAlpha = 0.36;
+          for (let k = 0; k < termPaths.length; k++) {
+            ctx.strokeStyle = TERM_COLORS[k % TERM_COLORS.length];
+            ctx.beginPath();
+            let started = false;
+            for (const p of termPaths[k]) {
+              if (!Number.isFinite(p.y) || Math.abs(p.y) > yLim * 2) { started = false; continue; }
+              const c = toCanvas(box, p.x, p.y, yLim);
+              if (!started) { ctx.moveTo(c.sx, c.sy); started = true; } else ctx.lineTo(c.sx, c.sy);
+            }
+            ctx.stroke();
+          }
+          ctx.globalAlpha = 1;
+        }
+
+        // Exact f(x) dashed #737373 (break across jump discontinuities)
+        ctx.strokeStyle = '#737373';
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        let prevY = NaN;
+        let started = false;
+        for (const p of ptsExact) {
+          if (!Number.isFinite(p.y) || Math.abs(p.y) > yLim * 2.2 || (Number.isFinite(prevY) && Math.abs(p.y - prevY) > 0.9)) {
+            started = false;
+          }
+          if (Number.isFinite(p.y) && Math.abs(p.y) <= yLim * 2.2) {
+            const c = toCanvas(box, p.x, p.y, yLim);
+            if (!started) { ctx.moveTo(c.sx, c.sy); started = true; } else ctx.lineTo(c.sx, c.sy);
+          }
+          prevY = p.y;
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Partial sum S_N(x) bold #0072b2
+        ctx.strokeStyle = '#0072b2';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        started = false;
+        for (const p of ptsApprox) {
+          if (!Number.isFinite(p.y) || Math.abs(p.y) > yLim * 3) { started = false; continue; }
+          const c = toCanvas(box, p.x, p.y, yLim);
+          if (!started) { ctx.moveTo(c.sx, c.sy); started = true; } else ctx.lineTo(c.sx, c.sy);
+        }
+        ctx.stroke();
+
+        // Error bar at inspected point x
+        const probe = evalSeries(st.kind, st.fn, st.N, st.x);
+        const pApp = toCanvas(box, st.x, Math.max(-yLim, Math.min(yLim, probe.approx)), yLim);
+        if (Number.isFinite(probe.exact)) {
+          const pEx = toCanvas(box, st.x, Math.max(-yLim, Math.min(yLim, probe.exact)), yLim);
+          ctx.strokeStyle = '#d55e00';
+          ctx.lineWidth = 2.6;
+          ctx.beginPath(); ctx.moveTo(pEx.sx, pEx.sy); ctx.lineTo(pApp.sx, pApp.sy); ctx.stroke();
+
+          ctx.fillStyle = '#737373';
+          ctx.beginPath(); ctx.arc(pEx.sx, pEx.sy, 4.5, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = '#d55e00';
+        ctx.beginPath(); ctx.arc(pApp.sx, pApp.sy, 6, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        ctx.restore();
+
+        drawCoeffInset(ctx, box, probe.coeffs);
+
+        // Update readouts
+        const err = Number.isFinite(probe.exact) ? Math.abs(probe.exact - probe.approx) : NaN;
+        $('oN').textContent = String(st.N);
+        $('oExact').textContent = Number.isFinite(probe.exact) ? fmt(probe.exact, 4) : '–';
+        $('oApprox').textContent = Math.abs(probe.approx) < 1e5 ? fmt(probe.approx, 4) : '∞';
+        $('oErr').textContent = Number.isFinite(err) && err < 1e5 ? fmt(err, 4) : '–';
+      }
+
+      // Drag inspected x directly on canvas
+      let dragging = false;
+      function setXFromPointer(e) {
+        const rect = cv.getBoundingClientRect();
+        const box = plotRect(rect.width, rect.height);
+        const frac = Math.max(0, Math.min(1, (e.clientX - rect.left - box.x) / box.w));
+        const raw = X_MIN + frac * (X_MAX - X_MIN);
+        st.x = Math.max(-4.5, Math.min(4.5, Math.round(raw * 20) / 20));
+        $('sX').value = st.x;
+        $('vX').textContent = fmt(st.x, 2);
+        updateSliderFill($('sX'));
+        draw();
+      }
+      cv.addEventListener('pointerdown', (e) => { dragging = true; cv.setPointerCapture(e.pointerId); setXFromPointer(e); });
+      cv.addEventListener('pointermove', (e) => { if (dragging) setXFromPointer(e); });
+      cv.addEventListener('pointerup', () => { dragging = false; });
+      cv.addEventListener('pointercancel', () => { dragging = false; });
+
+      bindSlider('sN', 'vN', (v) => String(Math.round(v)), (v) => {
+        st.building = false;
+        $('playBtn').textContent = 'Tagok építése';
+        st.N = Math.round(v);
+        draw();
+      });
+      bindSlider('sX', 'vX', (v) => fmt(v, 2), (v) => { st.x = v; draw(); });
+      $('chkTerms').addEventListener('change', (e) => { st.showTerms = e.target.checked; draw(); });
+
+      Object.keys(PRESETS).forEach((id) => {
+        $(id).addEventListener('click', () => {
+          const p = PRESETS[id];
+          st.kind = p.kind; st.fn = p.fn; st.yLim = p.yLim;
+          Object.keys(PRESETS).forEach((k) => $(k).classList.toggle('active', k === id));
+          if (st.fn === 'ln1p' && Math.abs(st.x) > 1.2) {
+            st.x = 0.7; $('sX').value = 0.7; $('vX').textContent = '0,70'; updateSliderFill($('sX'));
+          }
+          draw();
+        });
+      });
+
+      const togglePlay = () => {
+        st.building = !st.building;
+        $('playBtn').textContent = st.building ? 'Szünet' : 'Tagok építése';
+        if (st.building && st.N >= 20) {
+          st.N = 1;
+          $('sN').value = 1; $('vN').textContent = '1'; updateSliderFill($('sN'));
+          draw();
+        }
+      };
+      const resetAll = () => {
+        st.building = false;
+        $('playBtn').textContent = 'Tagok építése';
+        st.N = 4; st.x = 1.2;
+        $('sN').value = 4; $('vN').textContent = '4'; updateSliderFill($('sN'));
+        $('sX').value = 1.2; $('vX').textContent = '1,20'; updateSliderFill($('sX'));
+        draw();
+      };
+      $('playBtn').addEventListener('click', togglePlay);
+      $('resetBtn').addEventListener('click', resetAll);
+      bindShortcuts({ onPlay: togglePlay, onReset: resetAll });
+
+      let last = 0;
+      function tick(ts) {
+        if (st.building) {
+          if (!last) last = ts;
+          st.accum += Math.min(0.05, (ts - last) / 1000);
+          if (st.accum >= 0.45) {
+            st.accum = 0;
+            st.N = st.N >= 20 ? 1 : st.N + 1;
+            $('sN').value = st.N; $('vN').textContent = String(st.N); updateSliderFill($('sN'));
+            draw();
+          }
+        }
+        last = ts;
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+      window.addEventListener('resize', draw);
+      draw();
+    })();
+  </script>
+</body>
+</html>

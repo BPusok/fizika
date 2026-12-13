@@ -217,23 +217,37 @@
       const pxPerM = Math.min(w, h) / 22;
       const toS = (x, y) => ({ sx: cx + x * pxPerM, sy: cy + y * pxPerM });
 
-      // Trail
+      // Alpha-graduated comet trail
       if (trail.length > 1) {
-        ctx.save();
-        ctx.strokeStyle = '#0072b2';
-        ctx.lineWidth = 2.8;
-        ctx.beginPath();
-        const p0 = toS(trail[0].x, trail[0].y);
-        ctx.moveTo(p0.sx, p0.sy);
-        for (let i = 1; i < trail.length; i++) {
-          const pi = toS(trail[i].x, trail[i].y);
-          ctx.lineTo(pi.sx, pi.sy);
+        const segs = Math.min(14, trail.length - 1);
+        for (let s = 0; s < segs; s++) {
+          const i0 = Math.floor((s / segs) * (trail.length - 1));
+          const i1 = Math.floor(((s + 1) / segs) * (trail.length - 1));
+          if (i1 <= i0) continue;
+          const tFrac = (s + 1) / segs;
+          ctx.save();
+          ctx.strokeStyle = cfg.q > 0 ? '#d55e00' : '#0072b2';
+          ctx.globalAlpha = 0.08 + 0.85 * tFrac;
+          ctx.lineWidth = 1.4 + 2.0 * tFrac;
+          ctx.beginPath();
+          const p0 = toS(trail[i0].x, trail[i0].y);
+          ctx.moveTo(p0.sx, p0.sy);
+          for (let i = i0 + 1; i <= i1; i++) {
+            const pi = toS(trail[i].x, trail[i].y);
+            ctx.lineTo(pi.sx, pi.sy);
+          }
+          ctx.stroke();
+          ctx.restore();
         }
-        ctx.stroke();
-        ctx.restore();
       }
 
       const ps = toS(particle.x, particle.y);
+      ctx.save();
+      ctx.fillStyle = cfg.q > 0 ? 'rgba(213,94,0,0.16)' : (cfg.q < 0 ? 'rgba(0,114,178,0.16)' : 'rgba(71,85,105,0.14)');
+      ctx.beginPath();
+      ctx.arc(ps.sx, ps.sy, 17, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
 
       // Velocity vector v
       const vScale = 9;

@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Kalorimetria és halmazállapot-változás — Fizika</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Kalorimetria és halmazállapot-változás</h1>
+    <div class="toolbar">
+      <button type="button" id="preWater" class="active">Víz (jég → gőz)</button>
+      <button type="button" id="preEthanol">Etanol</button>
+      <button type="button" id="preLead">Ólom olvasztása</button>
+      <button type="button" id="fsBtn" title="Teljes képernyő (F)">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv"></canvas>
+      </div>
+      <div class="readouts">
+        <div class="stat"><span class="label">Közölt hő (Q)</span><strong id="oQ">0,0 kJ</strong></div>
+        <div class="stat"><span class="label">Hőmérséklet (T)</span><strong id="oT">–</strong></div>
+        <div class="stat"><span class="label">Állapot</span><strong id="oPhase">–</strong></div>
+        <div class="stat"><span class="label">Fázisarány</span><strong id="oFrac">–</strong></div>
+        <div class="stat"><span class="label">Idő (t)</span><strong id="oTime">0,0 s</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" id="playBtn" class="primary">Szünet</button>
+        <button type="button" id="resetBtn">Újra</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="sM"><span class="dot" style="background:var(--c-blue)"></span>Tömeg (m)</label>
+          <span class="val" id="vM">0,5 kg</span>
+        </div>
+        <input type="range" id="sM" min="0.2" max="1.5" step="0.1" value="0.5">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="sP"><span class="dot" style="background:var(--c-orange)"></span>Teljesítmény (P)</label>
+          <span class="val" id="vP">4,0 kW</span>
+        </div>
+        <input type="range" id="sP" min="1" max="10" step="0.5" value="4">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="sT0"><span class="dot" style="background:var(--c-green)"></span>Kezdő hőm. (T₀)</label>
+          <span class="val" id="vT0">-25 °C</span>
+        </div>
+        <input type="range" id="sT0" min="-40" max="30" step="1" value="-25">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="sSpd"><span class="dot" style="background:var(--c-purple)"></span>Időlépték</label>
+          <span class="val" id="vSpd">12×</span>
+        </div>
+        <input type="range" id="sSpd" min="1" max="25" step="1" value="12">
+      </div>
+
+      <details>
+        <summary>Képletek</summary>
+        <div class="formulas">
+          <div>Melegítés: Q = c · <span class="c-blue">m</span> · ΔT</div>
+          <div>Olvadás / forrás: Q = L · <span class="c-blue">m</span></div>
+          <div>Közölt hő: Q = <span class="c-orange">P</span> · t</div>
+          <div>Víz: c_jég=2,1; L_o=334; c_víz=4,186; L_f=2260</div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>Szóköz</strong> indít/szünet · <strong>R</strong> újra · <strong>S</strong> kép mentése · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      const SUBSTANCES = {
+        water: { name: 'Víz', Tm: 0, Tb: 100, cs: 2.1, Lf: 334, cl: 4.186, Lv: 2260, cg: 2.0, Tmin: -40, Tmax: 140 },
+        ethanol: { name: 'Etanol', Tm: -114, Tb: 78.4, cs: 2.0, Lf: 109, cl: 2.44, Lv: 841, cg: 1.43, Tmin: -130, Tmax: 115 },
+        lead: { name: 'Ólom', Tm: 327.5, Tb: 1749, cs: 0.129, Lf: 23, cl: 0.14, Lv: 859, cg: 0.1, Tmin: 20, Tmax: 480 }
+      };
+
+      function stateAtHeat(sub, m, T0, Q_kJ) {
+        const Q = Math.max(0, Q_kJ);
+        if (T0 >= sub.Tb) {
+          return { T: T0 + Q / (m * sub.cg), phase: 'Gőz', meltFrac: 1, boilFrac: 1, Q1: 0, Q2: 0, Q3: 0, Q4: 0 };
+        }
+        const startsSolid = T0 < sub.Tm;
+        const Q1 = startsSolid ? m * sub.cs * (sub.Tm - T0) : 0;
+        const Q2 = startsSolid ? m * sub.Lf : 0;
+        const Q3 = m * sub.cl * (sub.Tb - (startsSolid ? sub.Tm : T0));
+        const Q4 = m * sub.Lv;
+
+        if (startsSolid && Q <= Q1) {
+          return { T: T0 + Q / (m * sub.cs), phase: 'Szilárd', meltFrac: 0, boilFrac: 0, Q1, Q2, Q3, Q4 };
+        }
+        if (startsSolid && Q <= Q1 + Q2) {
+          return { T: sub.Tm, phase: 'Olvadás', meltFrac: (Q - Q1) / Q2, boilFrac: 0, Q1, Q2, Q3, Q4 };
+        }
+        if (Q <= Q1 + Q2 + Q3) {
+          const baseT = startsSolid ? sub.Tm : T0;
+          return { T: baseT + (Q - Q1 - Q2) / (m * sub.cl), phase: 'Folyadék', meltFrac: 1, boilFrac: 0, Q1, Q2, Q3, Q4 };
+        }
+        if (Q <= Q1 + Q2 + Q3 + Q4) {
+          return { T: sub.Tb, phase: 'Forrás', meltFrac: 1, boilFrac: (Q - Q1 - Q2 - Q3) / Q4, Q1, Q2, Q3, Q4 };
+        }
+        return { T: sub.Tb + (Q - Q1 - Q2 - Q3 - Q4) / (m * sub.cg), phase: 'Gőz', meltFrac: 1, boilFrac: 1, Q1, Q2, Q3, Q4 };
+      }
+
+      function selfTest() {
+        const w = SUBSTANCES.water;
+        const s1 = stateAtHeat(w, 0.5, -20, 21);
+        console.assert(Math.abs(s1.T) < 1e-9, 'At Q=21 kJ ice reaches 0 C');
+        const s2 = stateAtHeat(w, 0.5, -20, 104.5);
+        console.assert(s2.phase === 'Olvadás' && Math.abs(s2.meltFrac - 0.5) < 1e-9, 'At Q=104.5 kJ half of ice melted');
+        const s3 = stateAtHeat(w, 0.5, -20, 188);
+        console.assert(Math.abs(s3.T) < 1e-9 && Math.abs(s3.meltFrac - 1) < 1e-9, 'At Q=188 kJ melting finishes at 0 C');
+        const s4 = stateAtHeat(w, 0.5, -20, 397.3);
+        console.assert(Math.abs(s4.T - 100) < 1e-6, 'At Q=397.3 kJ water reaches 100 C');
+        const eth = stateAtHeat(SUBSTANCES.ethanol, 0.5, 20, 10);
+        console.assert(eth.Q1 === 0 && eth.Q2 === 0 && eth.phase === 'Folyadék', 'Liquid start skips solid/melting stages');
+      }
+      selfTest();
+
+      // --- DOM ---
+      const cv = Phys.$('cv');
+      const presets = { water: Phys.$('preWater'), ethanol: Phys.$('preEthanol'), lead: Phys.$('preLead') };
+      const st = { key: 'water', m: 0.5, P: 4, T0: -25, speed: 12, t: 0, running: true };
+      const particles = Array.from({ length: 24 }, (_, i) => ({
+        rx: ((i * 37) % 100) / 100,
+        ry: ((i * 53) % 100) / 100,
+        phase: i * 0.7
+      }));
+
+      function maxHeatForChart(sub) {
+        const b = stateAtHeat(sub, st.m, st.T0, 0);
+        if (sub.Tb <= sub.Tmax) {
+          return b.Q1 + b.Q2 + b.Q3 + b.Q4 + st.m * sub.cg * (sub.Tmax - sub.Tb);
+        }
+        return b.Q1 + b.Q2 + st.m * sub.cl * (sub.Tmax - (st.T0 < sub.Tm ? sub.Tm : st.T0));
+      }
+
+      function phaseSummary(cur) {
+        if (cur.phase === 'Szilárd') return '100% szilárd';
+        if (cur.phase === 'Olvadás') return `${Phys.fmt(cur.meltFrac * 100, 0)}% folyékony`;
+        if (cur.phase === 'Folyadék') return '100% folyékony';
+        if (cur.phase === 'Forrás') return `${Phys.fmt(cur.boilFrac * 100, 0)}% gőz`;
+        return '100% gőz';
+      }
+
+      function drawBeaker(ctx, x, y, w, h, sub, cur) {
+        ctx.save();
+        ctx.font = '700 13px system-ui, sans-serif';
+        ctx.fillStyle = '#111111';
+        ctx.fillText(`Kaloriméter (${sub.name})`, x + 12, y + 20);
+
+        const bw = Math.min(w * 0.56, 175), bh = Math.min(h * 0.54, 210);
+        const bx = x + (w - bw) * 0.44, by = y + h * 0.21;
+
+        // Heating coil under beaker
+        const glow = 0.25 + 0.75 * (st.P / 10);
+        ctx.strokeStyle = `rgba(213, 94, 0, ${glow.toFixed(2)})`;
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        const cyCoil = by + bh + 16;
+        for (let i = 0; i <= 6; i++) {
+          const cx = bx + 12 + (i / 6) * (bw - 24);
+          const cy = cyCoil + (i % 2 === 0 ? -4 : 4);
+          if (i === 0) ctx.moveTo(cx, cy); else ctx.lineTo(cx, cy);
+        }
+        ctx.stroke();
+
+        // Liquid fill
+        const liqFrac = cur.meltFrac * (1 - cur.boilFrac);
+        const maxLiqH = bh * 0.74;
+        const liqH = maxLiqH * liqFrac;
+        const liqY = by + bh - liqH;
+        const warmT = Math.max(0, Math.min(1, (cur.T - sub.Tm) / Math.max(1, sub.Tb - sub.Tm)));
+        if (liqH > 1) {
+          ctx.fillStyle = st.key === 'lead'
+            ? `rgba(115, 115, 115, ${0.42 + 0.25 * warmT})`
+            : `rgba(0, 114, 178, ${0.26 + 0.22 * warmT})`;
+          ctx.fillRect(bx + 2, liqY, bw - 4, liqH - 2);
+        }
+
+        // Solid blocks shrinking smoothly during melting
+        const solidFrac = 1 - cur.meltFrac;
+        if (solidFrac > 0.01) {
+          const s = Math.pow(solidFrac, 0.5);
+          const blocks = 3;
+          for (let i = 0; i < blocks; i++) {
+            const sz = (bw * 0.23) * s;
+            const px = bx + bw * (0.18 + i * 0.27) - sz * 0.5;
+            const py = by + bh - sz - 5 - liqH * 0.35;
+            ctx.fillStyle = st.key === 'lead' ? 'rgba(82, 82, 82, 0.78)' : 'rgba(86, 180, 233, 0.78)';
+            ctx.strokeStyle = '#0072b2';
+            ctx.lineWidth = 1.4;
+            ctx.fillRect(px, py, sz, sz);
+            ctx.strokeRect(px, py, sz, sz);
+          }
+        }
+
+        // Convection particles and boiling bubbles
+        if (liqH > 14) {
+          const speed = 0.4 + warmT * 2.2;
+          for (let i = 0; i < particles.length; i++) {
+            const p = particles[i];
+            const px = bx + 10 + p.rx * (bw - 20) + Math.sin(st.t * speed + p.phase) * 5;
+            const lift = ((p.ry - st.t * 0.08 * speed) % 1 + 1) % 1;
+            const py = liqY + 8 + lift * (liqH - 16);
+            if (cur.phase === 'Forrás' && i % 2 === 0) {
+              ctx.strokeStyle = '#111111';
+              ctx.lineWidth = 1.1;
+              ctx.beginPath(); ctx.arc(px, py, 2.5 + (i % 3), 0, Math.PI * 2); ctx.stroke();
+            } else {
+              ctx.fillStyle = st.key === 'lead' ? '#d55e00' : '#0072b2';
+              ctx.beginPath(); ctx.arc(px, py, 2, 0, Math.PI * 2); ctx.fill();
+            }
+          }
+        }
+
+        // Steam wisps during boiling and gas phase
+        if (cur.phase === 'Forrás' || cur.phase === 'Gőz') {
+          ctx.strokeStyle = 'rgba(115, 115, 115, 0.65)';
+          ctx.lineWidth = 1.8;
+          for (let i = 0; i < 4; i++) {
+            const sx = bx + bw * (0.2 + i * 0.2);
+            const drift = ((st.t * 0.3 + i * 0.25) % 1);
+            ctx.beginPath();
+            for (let k = 0; k <= 8; k++) {
+              const wy = by - 6 - k * 5 - drift * 18;
+              const wx = sx + Math.sin(k * 0.9 + st.t * 0.4 + i) * 5;
+              if (k === 0) ctx.moveTo(wx, wy); else ctx.lineTo(wx, wy);
+            }
+            ctx.stroke();
+          }
+        }
+
+        // Beaker glass walls
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(bx, by); ctx.lineTo(bx, by + bh); ctx.lineTo(bx + bw, by + bh); ctx.lineTo(bx + bw, by);
+        ctx.stroke();
+
+        // Thermometer beside beaker
+        const tx = bx + bw + 26, ty = by + 6, th = bh - 12;
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 1.6;
+        ctx.strokeRect(tx - 4, ty, 8, th);
+        ctx.fillStyle = '#d55e00';
+        ctx.beginPath(); ctx.arc(tx, ty + th + 6, 8, 0, Math.PI * 2); ctx.fill();
+        const tNorm = Math.max(0, Math.min(1, (cur.T - sub.Tmin) / (sub.Tmax - sub.Tmin)));
+        ctx.fillRect(tx - 2.5, ty + th * (1 - tNorm), 5, th * tNorm + 2);
+
+        ctx.font = '600 11px ui-monospace, monospace';
+        ctx.fillStyle = '#111111';
+        ctx.fillText(`${Phys.fmt(cur.T, 1)} °C`, tx - 14, ty - 8);
+        ctx.fillStyle = '#d55e00';
+        ctx.fillText(`P = ${Phys.fmt(st.P, 1)} kW`, bx, by + bh + 38);
+        ctx.restore();
+      }
+
+      function drawGraph(ctx, x, y, w, h, sub, Qnow, cur) {
+        const px0 = x + 52, py0 = y + 34, pw = Math.max(70, w - 72), ph = Math.max(70, h - 68);
+        const Qmax = Math.max(10, maxHeatForChart(sub));
+        const mapX = (Q) => px0 + Math.min(1, Q / Qmax) * pw;
+        const mapY = (T) => py0 + ph - Math.max(0, Math.min(1, (T - sub.Tmin) / (sub.Tmax - sub.Tmin))) * ph;
+
+        ctx.save();
+        ctx.font = '700 13px system-ui, sans-serif';
+        ctx.fillStyle = '#111111';
+        ctx.fillText('Fűtési görbe: T(Q)', x + 14, y + 20);
+
+        const base = stateAtHeat(sub, st.m, st.T0, 0);
+        // Shaded plateau bands (Q = L*m)
+        if (base.Q2 > 0) {
+          const x1 = mapX(base.Q1), x2 = mapX(base.Q1 + base.Q2);
+          ctx.fillStyle = 'rgba(86, 180, 233, 0.16)';
+          ctx.fillRect(x1, py0, x2 - x1, ph);
+          ctx.font = '600 10px ui-monospace, monospace';
+          ctx.fillStyle = '#0072b2';
+          if (x2 - x1 > 44) ctx.fillText('Q = L_o·m', x1 + 4, py0 + 14);
+        }
+        if (sub.Tb <= sub.Tmax) {
+          const x3 = mapX(base.Q1 + base.Q2 + base.Q3);
+          const x4 = mapX(base.Q1 + base.Q2 + base.Q3 + base.Q4);
+          ctx.fillStyle = 'rgba(230, 159, 0, 0.14)';
+          ctx.fillRect(x3, py0, x4 - x3, ph);
+          ctx.font = '600 10px ui-monospace, monospace';
+          ctx.fillStyle = '#d55e00';
+          if (x4 - x3 > 52) ctx.fillText('Q = L_f·m', x3 + 6, py0 + 14);
+        }
+
+        // Axes
+        ctx.strokeStyle = '#737373';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(px0, py0); ctx.lineTo(px0, py0 + ph); ctx.lineTo(px0 + pw, py0 + ph);
+        ctx.stroke();
+
+        // Theoretical dashed staircase
+        const steps = 180;
+        ctx.save();
+        ctx.setLineDash([5, 4]);
+        ctx.strokeStyle = '#737373';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        for (let i = 0; i <= steps; i++) {
+          const Q = (i / steps) * Qmax;
+          const pt = stateAtHeat(sub, st.m, st.T0, Q);
+          const gx = mapX(Q), gy = mapY(pt.T);
+          if (i === 0) ctx.moveTo(gx, gy); else ctx.lineTo(gx, gy);
+        }
+        ctx.stroke();
+        ctx.restore();
+
+        // Live solid progress curve
+        const Qdraw = Math.min(Qnow, Qmax);
+        ctx.strokeStyle = '#d55e00';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        for (let i = 0; i <= 120; i++) {
+          const Q = (i / 120) * Qdraw;
+          const pt = stateAtHeat(sub, st.m, st.T0, Q);
+          const gx = mapX(Q), gy = mapY(pt.T);
+          if (i === 0) ctx.moveTo(gx, gy); else ctx.lineTo(gx, gy);
+        }
+        ctx.stroke();
+
+        // Live state marker
+        const mx = mapX(Qdraw), my = mapY(cur.T);
+        ctx.fillStyle = '#0072b2';
+        ctx.beginPath(); ctx.arc(mx, my, 6, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // Tick labels
+        ctx.font = '600 11px ui-monospace, monospace';
+        ctx.fillStyle = '#525252';
+        ctx.fillText('0 kJ', px0, py0 + ph + 16);
+        ctx.fillText(`${Phys.fmt(Qmax, 0)} kJ`, px0 + pw - 52, py0 + ph + 16);
+        ctx.fillText(`${Phys.fmt(sub.Tmax, 0)}°`, x + 6, py0 + 10);
+        ctx.fillText(`${Phys.fmt(sub.Tm, 0)}°`, x + 6, mapY(sub.Tm) + 4);
+        ctx.fillText(`${Phys.fmt(sub.Tmin, 0)}°`, x + 6, py0 + ph);
+        ctx.restore();
+      }
+
+      function draw() {
+        const { ctx, w, h } = Phys.setupCanvas(cv);
+        ctx.clearRect(0, 0, w, h);
+        const sub = SUBSTANCES[st.key];
+        const Qmax = maxHeatForChart(sub);
+        const Qnow = Math.min(st.P * st.t, Qmax);
+        const cur = stateAtHeat(sub, st.m, st.T0, Qnow);
+
+        ctx.strokeStyle = '#e5e5e5';
+        ctx.lineWidth = 1;
+        if (w < 580) {
+          const topH = h * 0.45;
+          ctx.beginPath(); ctx.moveTo(0, topH); ctx.lineTo(w, topH); ctx.stroke();
+          drawBeaker(ctx, 0, 0, w, topH, sub, cur);
+          drawGraph(ctx, 0, topH, w, h - topH, sub, Qnow, cur);
+        } else {
+          const leftW = w * 0.4;
+          ctx.beginPath(); ctx.moveTo(leftW, 0); ctx.lineTo(leftW, h); ctx.stroke();
+          drawBeaker(ctx, 0, 0, leftW, h, sub, cur);
+          drawGraph(ctx, leftW, 0, w - leftW, h, sub, Qnow, cur);
+        }
+
+        Phys.$('oQ').textContent = `${Phys.fmt(Qnow, 1)} kJ`;
+        Phys.$('oT').textContent = `${Phys.fmt(cur.T, 1)} °C`;
+        Phys.$('oPhase').textContent = cur.phase;
+        Phys.$('oFrac').textContent = phaseSummary(cur);
+        Phys.$('oTime').textContent = `${Phys.fmt(st.t, 1)} s`;
+      }
+
+      function selectSubstance(key, T0, minT, maxT) {
+        st.key = key;
+        st.t = 0;
+        st.T0 = T0;
+        Object.keys(presets).forEach((k) => presets[k].classList.toggle('active', k === key));
+        const sT0 = Phys.$('sT0');
+        sT0.min = minT;
+        sT0.max = maxT;
+        sT0.value = T0;
+        Phys.updateSliderFill(sT0);
+        Phys.$('vT0').textContent = `${Phys.fmt(T0, 0)} °C`;
+        draw();
+      }
+
+      Phys.bindSlider('sM', 'vM', (v) => `${Phys.fmt(v, 1)} kg`, (v) => { st.m = v; st.t = 0; draw(); });
+      Phys.bindSlider('sP', 'vP', (v) => `${Phys.fmt(v, 1)} kW`, (v) => { st.P = v; draw(); });
+      Phys.bindSlider('sT0', 'vT0', (v) => `${Phys.fmt(v, 0)} °C`, (v) => { st.T0 = v; st.t = 0; draw(); });
+      Phys.bindSlider('sSpd', 'vSpd', (v) => `${Phys.fmt(v, 0)}×`, (v) => { st.speed = v; });
+
+      presets.water.addEventListener('click', () => selectSubstance('water', -25, -40, 30));
+      presets.ethanol.addEventListener('click', () => selectSubstance('ethanol', 20, -130, 40));
+      presets.lead.addEventListener('click', () => selectSubstance('lead', 25, 20, 300));
+
+      const togglePlay = () => {
+        st.running = !st.running;
+        Phys.$('playBtn').textContent = st.running ? 'Szünet' : 'Indít';
+      };
+      const resetAll = () => { st.t = 0; draw(); };
+      Phys.$('playBtn').addEventListener('click', togglePlay);
+      Phys.$('resetBtn').addEventListener('click', resetAll);
+      Phys.bindShortcuts({ onPlay: togglePlay, onReset: resetAll });
+
+      let last = 0;
+      function tick(ts) {
+        if (st.running) {
+          if (!last) last = ts;
+          const dt = Math.min(0.05, (ts - last) / 1000);
+          const sub = SUBSTANCES[st.key];
+          const Qmax = maxHeatForChart(sub);
+          if (st.P * st.t < Qmax) {
+            st.t = Math.min(Qmax / st.P, st.t + dt * st.speed);
+          }
+          draw();
+        }
+        last = ts;
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+      window.addEventListener('resize', draw);
+      draw();
+    })();
+  </script>
+</body>
+</html>

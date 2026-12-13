@@ -1,0 +1,595 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>VSEPR 3D molekulageometria és polaritás</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>VSEPR 3D molekulageometria és polaritás</h1>
+    <div class="toolbar">
+      <button type="button" id="preCo2">CO₂ (180°)</button>
+      <button type="button" id="preBf3">BF₃ (120°)</button>
+      <button type="button" id="preSo2">SO₂ (V-alak)</button>
+      <button type="button" id="preCh4" class="active">CH₄ (109,5°)</button>
+      <button type="button" id="preNh3">NH₃ (107°)</button>
+      <button type="button" id="preH2o">H₂O (104,5°)</button>
+      <button type="button" id="preSf6">SF₆ (90°)</button>
+      <button type="button" id="fsBtn" title="Teljes képernyő (F)">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv" class="orbit"></canvas>
+        <div class="overlay-hint" id="hint">Húzd a forgatáshoz · két ujjal nagyítás · kattints az értékekre kézi megadáshoz</div>
+        <div class="view-pills" aria-label="Nézetek">
+          <button type="button" class="vbtn active" data-view="3d">3D</button>
+          <button type="button" class="vbtn" data-view="front">Elölnézet</button>
+          <button type="button" class="vbtn" data-view="top">Felülnézet</button>
+        </div>
+      </div>
+
+      <div class="readouts">
+        <div class="stat"><span class="label">VSEPR képlet</span><strong id="oVsepr">AX₄</strong></div>
+        <div class="stat"><span class="label">Téralkat</span><strong id="oShape">Tetraéderes</strong></div>
+        <div class="stat"><span class="label">Kötésszög</span><strong id="oAngle">109,5°</strong></div>
+        <div class="stat"><span class="label">ΔEN (Pauling)</span><strong id="oDen">−0,35</strong></div>
+        <div class="stat"><span class="label">Polaritás</span><strong id="oPolar">Apoláris</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" id="spinBtn" class="primary">Auto-forgatás</button>
+        <button type="button" id="resetBtn">Alaphelyzet</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="sLone"><span class="dot" style="background:var(--c-amber)"></span>Nemkötő pár taszítása</label>
+          <span class="val" id="vLone">100%</span>
+        </div>
+        <input type="range" id="sLone" min="0" max="150" step="5" value="100">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="sDen"><span class="dot" style="background:var(--c-blue)"></span>ΔEN (Pauling)</label>
+          <span class="val" id="vDen">−0,35</span>
+        </div>
+        <input type="range" id="sDen" min="-2.0" max="2.0" step="0.05" value="-0.35">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="sLen"><span class="dot" style="background:var(--c-green)"></span>Kötéshossz</label>
+          <span class="val" id="vLen">1,00</span>
+        </div>
+        <input type="range" id="sLen" min="0.7" max="1.6" step="0.05" value="1">
+      </div>
+
+      <div class="part-toggles">
+        <label class="toggle-row"><input type="checkbox" id="chkLone" checked><span><span class="dot" style="background:var(--c-amber)"></span>Nemkötő párok (E)</span></label>
+        <label class="toggle-row"><input type="checkbox" id="chkBondDip" checked><span><span class="dot" style="background:var(--c-blue)"></span>Kötésdipólusok</span></label>
+        <label class="toggle-row"><input type="checkbox" id="chkNetDip" checked><span><span class="dot" style="background:var(--c-orange)"></span>Eredő dipólus (μ)</span></label>
+        <label class="toggle-row"><input type="checkbox" id="chkAngle" checked><span><span class="dot" style="background:var(--c-purple)"></span>Kötésszög ív</span></label>
+      </div>
+
+      <details>
+        <summary>Képletek</summary>
+        <div class="formulas">
+          <div>Taszítási sorrend: <span class="c-amber">E–E</span> &gt; <span class="c-amber">E–X</span> &gt; X–X</div>
+          <div>Eredő dipólus: <span class="c-orange">μ⃗</span> = Σ <span class="c-blue">μ⃗ᵢ</span>, ahol μᵢ ∝ ΔEN</div>
+          <div>ΔEN = EN(X) − EN(A) &nbsp;|&nbsp; Szimmetria ⇒ <span class="c-orange">μ⃗</span> = 0</div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>Szóköz</strong> auto-forgatás · <strong>R</strong> alaphelyzet · <strong>S</strong> kép mentése · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      // --- Pure 3D VSEPR geometry & dipole vector sum ---
+      const MOLECULES = {
+        co2: {
+          formula: 'CO₂', vsepr: 'AX₂', shape: 'Lineáris',
+          atomA: 'C', atomX: 'O', enA: 2.55, enX: 3.44,
+          bondOrder: 2, radA: 0.28, radX: 0.24, colA: '#3b3b40', colX: '#d55e00'
+        },
+        bf3: {
+          formula: 'BF₃', vsepr: 'AX₃', shape: 'Síkháromszög',
+          atomA: 'B', atomX: 'F', enA: 2.04, enX: 3.98,
+          bondOrder: 1, radA: 0.28, radX: 0.23, colA: '#cc79a7', colX: '#009e73'
+        },
+        so2: {
+          formula: 'SO₂', vsepr: 'AX₂E', shape: 'V-alak (hajlított)',
+          atomA: 'S', atomX: 'O', enA: 2.58, enX: 3.44,
+          bondOrder: 2, radA: 0.31, radX: 0.24, colA: '#e69f00', colX: '#d55e00'
+        },
+        ch4: {
+          formula: 'CH₄', vsepr: 'AX₄', shape: 'Tetraéderes',
+          atomA: 'C', atomX: 'H', enA: 2.55, enX: 2.20,
+          bondOrder: 1, radA: 0.29, radX: 0.19, colA: '#3b3b40', colX: '#56b4e9'
+        },
+        nh3: {
+          formula: 'NH₃', vsepr: 'AX₃E', shape: 'Trigonális piramis',
+          atomA: 'N', atomX: 'H', enA: 3.04, enX: 2.20,
+          bondOrder: 1, radA: 0.28, radX: 0.19, colA: '#0072b2', colX: '#56b4e9'
+        },
+        h2o: {
+          formula: 'H₂O', vsepr: 'AX₂E₂', shape: 'V-alak (hajlított)',
+          atomA: 'O', atomX: 'H', enA: 3.44, enX: 2.20,
+          bondOrder: 1, radA: 0.28, radX: 0.19, colA: '#d55e00', colX: '#56b4e9'
+        },
+        sf6: {
+          formula: 'SF₆', vsepr: 'AX₆', shape: 'Oktaéderes',
+          atomA: 'S', atomX: 'F', enA: 2.58, enX: 3.98,
+          bondOrder: 1, radA: 0.31, radX: 0.22, colA: '#e69f00', colX: '#009e73'
+        }
+      };
+
+      const TET_DEG = Math.acos(-1 / 3) * (180 / Math.PI); // 109.47122...
+      const DEG = Math.PI / 180;
+
+      function computeMoleculeGeometry(molKey, loneCompress, deltaEN) {
+        const bonds = [];
+        const lones = [];
+        const lc = Math.max(0, Math.min(1.5, loneCompress));
+
+        if (molKey === 'co2') {
+          bonds.push({ x: -1, y: 0, z: 0 }, { x: 1, y: 0, z: 0 });
+        } else if (molKey === 'bf3') {
+          const s3 = Math.sqrt(3) * 0.5;
+          bonds.push({ x: 0, y: 1, z: 0 }, { x: s3, y: -0.5, z: 0 }, { x: -s3, y: -0.5, z: 0 });
+        } else if (molKey === 'so2') {
+          const half = (120 - 1.0 * lc) * 0.5 * DEG;
+          bonds.push(
+            { x: -Math.sin(half), y: -Math.cos(half), z: 0 },
+            { x: Math.sin(half), y: -Math.cos(half), z: 0 }
+          );
+          lones.push({ x: 0, y: 1, z: 0 });
+        } else if (molKey === 'ch4') {
+          const s = Math.sqrt(8 / 9);
+          const c = -1 / 3;
+          bonds.push({ x: 0, y: 1, z: 0 });
+          for (let i = 0; i < 3; i++) {
+            const phi = (i * 2 * Math.PI) / 3;
+            bonds.push({ x: s * Math.cos(phi), y: c, z: s * Math.sin(phi) });
+          }
+        } else if (molKey === 'nh3') {
+          const theta = (TET_DEG - (TET_DEG - 107) * lc) * DEG;
+          const sinBeta = Math.sqrt((1 - Math.cos(theta)) / 1.5);
+          const cosBeta = Math.sqrt(Math.max(0, 1 - sinBeta * sinBeta));
+          for (let i = 0; i < 3; i++) {
+            const phi = (i * 2 * Math.PI) / 3;
+            bonds.push({ x: sinBeta * Math.cos(phi), y: -cosBeta, z: sinBeta * Math.sin(phi) });
+          }
+          lones.push({ x: 0, y: 1, z: 0 });
+        } else if (molKey === 'h2o') {
+          const half = (TET_DEG - (TET_DEG - 104.5) * lc) * 0.5 * DEG;
+          const loneHalf = (TET_DEG + 3.0 * lc) * 0.5 * DEG;
+          bonds.push(
+            { x: -Math.sin(half), y: -Math.cos(half), z: 0 },
+            { x: Math.sin(half), y: -Math.cos(half), z: 0 }
+          );
+          lones.push(
+            { x: 0, y: Math.cos(loneHalf), z: Math.sin(loneHalf) },
+            { x: 0, y: Math.cos(loneHalf), z: -Math.sin(loneHalf) }
+          );
+        } else if (molKey === 'sf6') {
+          bonds.push(
+            { x: 1, y: 0, z: 0 }, { x: -1, y: 0, z: 0 },
+            { x: 0, y: 1, z: 0 }, { x: 0, y: -1, z: 0 },
+            { x: 0, y: 0, z: 1 }, { x: 0, y: 0, z: -1 }
+          );
+        }
+
+        // Pairwise angle between first two ligands (for SF6, 90 deg pair is bonds[0], bonds[2])
+        const bA = bonds[0];
+        const bB = molKey === 'sf6' ? bonds[2] : bonds[1];
+        const dot = Math.max(-1, Math.min(1, bA.x * bB.x + bA.y * bB.y + bA.z * bB.z));
+        const bondAngleDeg = Math.acos(dot) * (180 / Math.PI);
+
+        const mu = { x: 0, y: 0, z: 0 };
+        for (let i = 0; i < bonds.length; i++) {
+          mu.x += deltaEN * bonds[i].x;
+          mu.y += deltaEN * bonds[i].y;
+          mu.z += deltaEN * bonds[i].z;
+        }
+        const muMag = Math.hypot(mu.x, mu.y, mu.z);
+        const isPolar = muMag > 0.05;
+
+        return { bonds, lones, bondAngleDeg, mu, muMag, isPolar };
+      }
+
+      function selfTest() {
+        const ch4 = computeMoleculeGeometry('ch4', 1, MOLECULES.ch4.enX - MOLECULES.ch4.enA);
+        console.assert(Math.abs(ch4.bondAngleDeg - 109.47122) < 0.01, 'CH4 tetrahedral angle');
+
+        for (const symKey of ['co2', 'bf3', 'ch4', 'sf6']) {
+          const m = MOLECULES[symKey];
+          const g = computeMoleculeGeometry(symKey, 1, m.enX - m.enA);
+          console.assert(g.muMag < 1e-9, symKey + ' must be nonpolar by symmetry');
+        }
+
+        const nh3 = computeMoleculeGeometry('nh3', 1, MOLECULES.nh3.enX - MOLECULES.nh3.enA);
+        const h2o = computeMoleculeGeometry('h2o', 1, MOLECULES.h2o.enX - MOLECULES.h2o.enA);
+        console.assert(nh3.isPolar === true && h2o.isPolar === true, 'NH3 and H2O must be polar');
+        console.assert(
+          h2o.bondAngleDeg < nh3.bondAngleDeg && nh3.bondAngleDeg < ch4.bondAngleDeg,
+          'Lone pair compression order: H2O < NH3 < CH4'
+        );
+      }
+      selfTest();
+
+      // --- DOM ---
+      const { $, fmt, setupCanvas, bindSlider, updateSliderFill, bindShortcuts, shadeColor, attachOrbit } = window.Phys;
+      const cv = $('cv');
+
+      const st = {
+        molKey: 'ch4',
+        loneCompress: 1.0,
+        deltaEN: MOLECULES.ch4.enX - MOLECULES.ch4.enA,
+        bondLen: 1.0,
+        showLones: true,
+        showBondDip: true,
+        showNetDip: true,
+        showAngle: true,
+        yaw: 0.65,
+        pitch: 0.42,
+        zoom: 1,
+        autoSpin: false
+      };
+
+      function project(x, y, z, cx, cy, scale) {
+        const cyaw = Math.cos(st.yaw), syaw = Math.sin(st.yaw);
+        const x1 = x * cyaw + z * syaw;
+        const z1 = -x * syaw + z * cyaw;
+        const cp = Math.cos(st.pitch), sp = Math.sin(st.pitch);
+        const y2 = y * cp - z1 * sp;
+        const z2 = y * sp + z1 * cp;
+        const dist = 10;
+        const persp = dist / (dist - z2);
+        return { sx: cx + x1 * scale * persp, sy: cy - y2 * scale * persp, z: z2, persp };
+      }
+
+      function drawCylinder(ctx, p1, p2, rPx, color) {
+        const dx = p2.sx - p1.sx, dy = p2.sy - p1.sy;
+        const len = Math.hypot(dx, dy);
+        if (len < 1) return;
+        const nx = (-dy / len) * rPx, ny = (dx / len) * rPx;
+        ctx.save();
+        ctx.fillStyle = color;
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(p1.sx + nx, p1.sy + ny);
+        ctx.lineTo(p2.sx + nx, p2.sy + ny);
+        ctx.lineTo(p2.sx - nx, p2.sy - ny);
+        ctx.lineTo(p1.sx - nx, p1.sy - ny);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawSphere(ctx, p, rPx, hex, label) {
+        ctx.save();
+        const g = ctx.createRadialGradient(p.sx - rPx * 0.28, p.sy - rPx * 0.28, rPx * 0.1, p.sx, p.sy, rPx);
+        g.addColorStop(0, shadeColor(hex, 1.4));
+        g.addColorStop(0.55, hex);
+        g.addColorStop(1, shadeColor(hex, 0.55));
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(p.sx, p.sy, rPx, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(17,17,17,0.55)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `bold ${Math.max(11, Math.round(rPx * 0.72))}px system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, p.sx, p.sy + 0.5);
+        ctx.restore();
+      }
+
+      function drawLoneLobe(ctx, p0, pTip, scale, persp) {
+        const dx = pTip.sx - p0.sx, dy = pTip.sy - p0.sy;
+        const ang = Math.atan2(dy, dx);
+        const len = Math.max(24, Math.hypot(dx, dy));
+        const rx = len * 0.42;
+        const ry = 0.25 * scale * persp;
+        ctx.save();
+        ctx.translate((p0.sx + pTip.sx) * 0.5, (p0.sy + pTip.sy) * 0.5);
+        ctx.rotate(ang);
+        ctx.fillStyle = 'rgba(230, 159, 0, 0.30)';
+        ctx.strokeStyle = '#e69f00';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Two non-bonding electrons (e-) inside the lobe
+        ctx.fillStyle = '#111111';
+        ctx.beginPath();
+        ctx.arc(rx * 0.25, -ry * 0.26, 3.2, 0, Math.PI * 2);
+        ctx.arc(rx * 0.25, ry * 0.26, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.font = 'bold 11px ui-monospace, Consolas, monospace';
+        ctx.fillStyle = '#9a6700';
+        ctx.textAlign = 'center';
+        ctx.fillText('E', -rx * 0.22, 4);
+        ctx.restore();
+      }
+
+      function draw3DArrow(ctx, a, b, color, width, label, withCross) {
+        const dx = b.sx - a.sx, dy = b.sy - a.sy;
+        const len = Math.hypot(dx, dy);
+        if (len < 6) return;
+        const ang = Math.atan2(dy, dx);
+        const head = Math.min(13, len * 0.35);
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = width;
+        ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(b.sx, b.sy);
+        ctx.lineTo(b.sx - head * Math.cos(ang - 0.42), b.sy - head * Math.sin(ang - 0.42));
+        ctx.lineTo(b.sx - head * Math.cos(ang + 0.42), b.sy - head * Math.sin(ang + 0.42));
+        ctx.closePath();
+        ctx.fill();
+
+        if (withCross) {
+          const cx = a.sx + dx * 0.18, cy = a.sy + dy * 0.18;
+          const nx = -Math.sin(ang) * 5, ny = Math.cos(ang) * 5;
+          ctx.beginPath(); ctx.moveTo(cx - nx, cy - ny); ctx.lineTo(cx + nx, cy + ny); ctx.stroke();
+        }
+        if (label) {
+          ctx.font = 'bold 15px system-ui, sans-serif';
+          ctx.textAlign = 'left';
+          ctx.fillText(label, b.sx + 7, b.sy - 4);
+        }
+        ctx.restore();
+      }
+
+      function drawEnBar(ctx, w, h, mol) {
+        const bw = 156, bh = 66;
+        const x = w - bw - 12, y = h - bh - 12;
+        ctx.save();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+        ctx.strokeStyle = '#d4d4d4';
+        ctx.lineWidth = 1;
+        ctx.fillRect(x, y, bw, bh);
+        ctx.strokeRect(x, y, bw, bh);
+
+        ctx.font = '600 11px ui-monospace, Consolas, monospace';
+        ctx.fillStyle = '#111111';
+        ctx.textAlign = 'left';
+        ctx.fillText(`Pauling EN (${mol.formula})`, x + 8, y + 15);
+
+        const maxEn = 4.2;
+        const drawBar = (rowY, sym, val, col) => {
+          ctx.fillStyle = '#525252';
+          ctx.fillText(`${sym}: ${fmt(val, 2)}`, x + 8, rowY + 8);
+          ctx.fillStyle = '#e5e5e5';
+          ctx.fillRect(x + 68, rowY, 78, 8);
+          ctx.fillStyle = col;
+          ctx.fillRect(x + 68, rowY, (val / maxEn) * 78, 8);
+        };
+        drawBar(y + 26, mol.atomA, mol.enA, '#0072b2');
+        drawBar(y + 44, mol.atomX, mol.enX, '#d55e00');
+        ctx.restore();
+      }
+
+      function draw() {
+        const { ctx, w, h } = setupCanvas(cv);
+        ctx.clearRect(0, 0, w, h);
+
+        const mol = MOLECULES[st.molKey];
+        const geo = computeMoleculeGeometry(st.molKey, st.loneCompress, st.deltaEN);
+        const scale = Math.min(w, h) * 0.25 * st.zoom;
+        const cx = w * 0.5, cy = h * 0.5;
+        const len = st.bondLen * 1.15;
+
+        const items = [];
+        const pOrigin = project(0, 0, 0, cx, cy, scale);
+
+        // Central atom A
+        items.push({
+          z: pOrigin.z,
+          draw: () => drawSphere(ctx, pOrigin, mol.radA * scale * pOrigin.persp, mol.colA, mol.atomA)
+        });
+
+        // Bonds + outer atoms X + bond dipoles
+        geo.bonds.forEach((b) => {
+          const pEnd = project(b.x * len, b.y * len, b.z * len, cx, cy, scale);
+          const midZ = (pOrigin.z + pEnd.z) * 0.5;
+
+          items.push({
+            z: midZ - 0.01,
+            draw: () => {
+              const rCyl = 0.055 * scale * ((pOrigin.persp + pEnd.persp) * 0.5);
+              if (mol.bondOrder === 2) {
+                const dx = pEnd.sx - pOrigin.sx, dy = pEnd.sy - pOrigin.sy;
+                const dlen = Math.max(1, Math.hypot(dx, dy));
+                const ox = (-dy / dlen) * rCyl * 1.1, oy = (dx / dlen) * rCyl * 1.1;
+                drawCylinder(ctx, { sx: pOrigin.sx + ox, sy: pOrigin.sy + oy }, { sx: pEnd.sx + ox, sy: pEnd.sy + oy }, rCyl * 0.65, '#d4d4d4');
+                drawCylinder(ctx, { sx: pOrigin.sx - ox, sy: pOrigin.sy - oy }, { sx: pEnd.sx - ox, sy: pEnd.sy - oy }, rCyl * 0.65, '#d4d4d4');
+              } else {
+                drawCylinder(ctx, pOrigin, pEnd, rCyl, '#d4d4d4');
+              }
+            }
+          });
+
+          items.push({
+            z: pEnd.z,
+            draw: () => drawSphere(ctx, pEnd, mol.radX * scale * pEnd.persp, mol.colX, mol.atomX)
+          });
+
+          if (st.showBondDip && Math.abs(st.deltaEN) > 0.04) {
+            const sgn = st.deltaEN > 0 ? 1 : -1;
+            const dMag = Math.min(1, Math.abs(st.deltaEN) / 2) * 0.72 * len;
+            const cMid = 0.5 * len;
+            const s0 = cMid - sgn * dMag * 0.5;
+            const s1 = cMid + sgn * dMag * 0.5;
+            const pa = project(b.x * s0, b.y * s0, b.z * s0, cx, cy, scale);
+            const pb = project(b.x * s1, b.y * s1, b.z * s1, cx, cy, scale);
+            items.push({
+              z: (pa.z + pb.z) * 0.5 + 0.15,
+              draw: () => draw3DArrow(ctx, pa, pb, '#0072b2', 2.4, '', true)
+            });
+          }
+        });
+
+        // Lone pairs
+        if (st.showLones) {
+          geo.lones.forEach((lp) => {
+            const pTip = project(lp.x * 0.92, lp.y * 0.92, lp.z * 0.92, cx, cy, scale);
+            items.push({
+              z: (pOrigin.z + pTip.z) * 0.5 + 0.05,
+              draw: () => drawLoneLobe(ctx, pOrigin, pTip, scale, pTip.persp)
+            });
+          });
+        }
+
+        // Resultant dipole vector mu
+        if (st.showNetDip && geo.isPolar) {
+          const norm = 1.35 * Math.min(1.3, geo.muMag * 0.65) / geo.muMag;
+          const pMu = project(geo.mu.x * norm, geo.mu.y * norm, geo.mu.z * norm, cx, cy, scale);
+          items.push({
+            z: Math.max(pOrigin.z, pMu.z) + 0.4,
+            draw: () => draw3DArrow(ctx, pOrigin, pMu, '#d55e00', 3.4, 'μ⃗', false)
+          });
+        }
+
+        items.sort((a, b) => a.z - b.z);
+        items.forEach((it) => it.draw());
+
+        // Bond angle arc between reference bond pair
+        if (st.showAngle && geo.bonds.length >= 2) {
+          const b1 = geo.bonds[0];
+          const b2 = st.molKey === 'sf6' ? geo.bonds[2] : geo.bonds[1];
+          const arcR = len * 0.48;
+          ctx.save();
+          ctx.strokeStyle = '#cc79a7';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          const steps = 18;
+          let midProj = pOrigin;
+          for (let i = 0; i <= steps; i++) {
+            const t = i / steps;
+            const vx = b1.x * (1 - t) + b2.x * t;
+            const vy = b1.y * (1 - t) + b2.y * t;
+            const vz = b1.z * (1 - t) + b2.z * t;
+            const vn = Math.hypot(vx, vy, vz) || 1;
+            const pt = project((vx / vn) * arcR, (vy / vn) * arcR, (vz / vn) * arcR, cx, cy, scale);
+            if (i === 0) ctx.moveTo(pt.sx, pt.sy); else ctx.lineTo(pt.sx, pt.sy);
+            if (i === Math.floor(steps / 2)) midProj = pt;
+          }
+          ctx.stroke();
+
+          const txt = `${fmt(geo.bondAngleDeg, 1)}°`;
+          ctx.font = 'bold 13px ui-monospace, Consolas, monospace';
+          const tw = ctx.measureText(txt).width;
+          ctx.fillStyle = 'rgba(255,255,255,0.92)';
+          ctx.fillRect(midProj.sx - tw * 0.5 - 4, midProj.sy - 10, tw + 8, 17);
+          ctx.fillStyle = '#9d174d';
+          ctx.textAlign = 'center';
+          ctx.fillText(txt, midProj.sx, midProj.sy + 3);
+          ctx.restore();
+        }
+
+        drawEnBar(ctx, w, h, mol);
+
+        // Update readouts
+        $('oVsepr').textContent = `${mol.vsepr} (${mol.formula})`;
+        $('oShape').textContent = mol.shape;
+        $('oAngle').textContent = `${fmt(geo.bondAngleDeg, 1)}°`;
+        $('oDen').textContent = `${st.deltaEN < 0 ? '−' : '+'}${fmt(Math.abs(st.deltaEN), 2)}`;
+        $('oPolar').textContent = geo.isPolar ? `Poláris (μ = ${fmt(geo.muMag, 2)})` : 'Apoláris (szimmetrikus)';
+      }
+
+      attachOrbit(cv, st, draw, {
+        onInteract: () => {
+          st.autoSpin = false;
+          $('spinBtn').textContent = 'Auto-forgatás';
+        }
+      });
+
+      bindSlider('sLone', 'vLone', (v) => `${Math.round(v)}%`, (v) => { st.loneCompress = v / 100; draw(); });
+      bindSlider('sDen', 'vDen', (v) => `${v < 0 ? '−' : '+'}${fmt(Math.abs(v), 2)}`, (v) => { st.deltaEN = v; draw(); });
+      bindSlider('sLen', 'vLen', (v) => fmt(v, 2), (v) => { st.bondLen = v; draw(); });
+
+      $('chkLone').addEventListener('change', (e) => { st.showLones = e.target.checked; draw(); });
+      $('chkBondDip').addEventListener('change', (e) => { st.showBondDip = e.target.checked; draw(); });
+      $('chkNetDip').addEventListener('change', (e) => { st.showNetDip = e.target.checked; draw(); });
+      $('chkAngle').addEventListener('change', (e) => { st.showAngle = e.target.checked; draw(); });
+
+      const PRESET_MAP = {
+        preCo2: 'co2', preBf3: 'bf3', preSo2: 'so2',
+        preCh4: 'ch4', preNh3: 'nh3', preH2o: 'h2o', preSf6: 'sf6'
+      };
+      function selectMolecule(key, btnId) {
+        st.molKey = key;
+        const m = MOLECULES[key];
+        st.deltaEN = Number((m.enX - m.enA).toFixed(2));
+        $('sDen').value = st.deltaEN;
+        $('vDen').textContent = `${st.deltaEN < 0 ? '−' : '+'}${fmt(Math.abs(st.deltaEN), 2)}`;
+        updateSliderFill($('sDen'));
+        Object.keys(PRESET_MAP).forEach((id) => $(id).classList.toggle('active', id === btnId));
+        draw();
+      }
+      Object.entries(PRESET_MAP).forEach(([btnId, key]) => {
+        $(btnId).addEventListener('click', () => selectMolecule(key, btnId));
+      });
+
+      const toggleSpin = () => {
+        st.autoSpin = !st.autoSpin;
+        $('spinBtn').textContent = st.autoSpin ? 'Megállít' : 'Auto-forgatás';
+      };
+      const resetAll = () => {
+        st.yaw = 0.65; st.pitch = 0.42; st.zoom = 1; st.autoSpin = false;
+        st.loneCompress = 1.0; st.bondLen = 1.0;
+        $('spinBtn').textContent = 'Auto-forgatás';
+        $('sLone').value = 100; $('vLone').textContent = '100%'; updateSliderFill($('sLone'));
+        $('sLen').value = 1; $('vLen').textContent = '1,00'; updateSliderFill($('sLen'));
+        selectMolecule(st.molKey, Object.keys(PRESET_MAP).find((k) => PRESET_MAP[k] === st.molKey));
+      };
+      $('spinBtn').addEventListener('click', toggleSpin);
+      $('resetBtn').addEventListener('click', resetAll);
+      bindShortcuts({ onPlay: toggleSpin, onReset: resetAll });
+
+      function tick() {
+        if (st.autoSpin) {
+          st.yaw += 0.012;
+          draw();
+        }
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+      window.addEventListener('resize', draw);
+      draw();
+    })();
+  </script>
+</body>
+</html>

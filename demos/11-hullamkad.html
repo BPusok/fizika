@@ -1,0 +1,543 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>2D hullámkád – interferencia és elhajlás</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>2D hullámkád – interferencia és elhajlás</h1>
+    <div class="toolbar">
+      <button type="button" id="modeTwo" class="active">Két pontforrás</button>
+      <button type="button" id="modeSingle">Egy rés (elhajlás)</button>
+      <button type="button" id="modeDouble">Kettős rés</button>
+      <button type="button" id="fsBtn" title="Teljes képernyő (F)">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv"></canvas>
+        <div class="overlay-hint" id="hint">Mozgasd az egeret vagy koppints a kádba a P mérőpont áthelyezéséhez</div>
+      </div>
+      <div class="readouts">
+        <div class="stat"><span class="label">Hullámhossz (λ)</span><strong id="oLam">28,0 mm</strong></div>
+        <div class="stat"><span class="label">Arány (d / λ)</span><strong id="oRatio">3,00</strong></div>
+        <div class="stat"><span class="label">Max. rend (k_max)</span><strong id="oKmax">3</strong></div>
+        <div class="stat"><span class="label">Útkülönbség P-ben</span><strong id="oDelta">0,00 λ</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" id="playBtn" class="primary">Szünet</button>
+        <button type="button" id="resetBtn">Újra</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="sLam"><span class="dot" style="background:var(--c-blue)"></span>Hullámhossz (λ)</label>
+          <span class="val" id="vLam">28 mm</span>
+        </div>
+        <input type="range" id="sLam" min="14" max="60" step="1" value="28">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="sD"><span class="dot" style="background:var(--c-green)"></span>Réstávolság / forrásköz (d)</label>
+          <span class="val" id="vD">84 mm</span>
+        </div>
+        <input type="range" id="sD" min="24" max="160" step="2" value="84">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="sW"><span class="dot" style="background:var(--c-purple)"></span>Résszélesség (a)</label>
+          <span class="val" id="vW">36 mm</span>
+        </div>
+        <input type="range" id="sW" min="10" max="80" step="2" value="36">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="sF"><span class="dot" style="background:var(--c-orange)"></span>Frekvencia (f)</label>
+          <span class="val" id="vF">1,0 Hz</span>
+        </div>
+        <input type="range" id="sF" min="0.4" max="2.5" step="0.1" value="1">
+      </div>
+
+      <div class="part-toggles">
+        <label class="toggle-row"><input type="checkbox" id="chkNodal" checked><span><span class="dot" style="background:var(--c-orange)"></span>Csomóvonalak mutatása</span></label>
+        <label class="toggle-row"><input type="checkbox" id="chkScreen" checked><span><span class="dot" style="background:var(--c-blue)"></span>Szemcsés / intenzitás ernyő</span></label>
+      </div>
+
+      <details>
+        <summary>Képletek</summary>
+        <div class="formulas">
+          <div>Erősítés: Δs = |r₁ − r₂| = k · <span class="c-blue">λ</span></div>
+          <div>Kioltás (csomóvonal): Δs = (k + ½) · <span class="c-orange">λ</span></div>
+          <div>Max. rend: k_max = ⌊<span class="c-green">d</span> / <span class="c-blue">λ</span>⌋</div>
+          <div>Egy rés minimuma: <span class="c-purple">a</span> · sin θ = m · <span class="c-blue">λ</span></div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>Szóköz</strong> indít/szünet · <strong>R</strong> újra · <strong>S</strong> kép mentése · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      // --- Pure physics: Huygens superposition & path difference ---
+      function buildSources(mode, lam, d, slitW, x0) {
+        if (mode === 'two') {
+          return [{ x: x0, y: -d * 0.5 }, { x: x0, y: d * 0.5 }];
+        }
+        if (mode === 'single-slit') {
+          const n = Math.max(7, Math.min(25, Math.round(slitW / Math.max(2, lam * 0.22)) | 1));
+          const list = [];
+          for (let i = 0; i < n; i++) {
+            const frac = n === 1 ? 0 : (i / (n - 1) - 0.5);
+            list.push({ x: x0, y: frac * slitW });
+          }
+          return list;
+        }
+        // Double slit: two arrays of Huygens sources centered at +-d/2
+        const w = Math.min(slitW, Math.max(4, d * 0.85));
+        const m = Math.max(5, Math.min(13, Math.round(w / Math.max(2, lam * 0.25)) | 1));
+        const list = [];
+        for (const cy of [-d * 0.5, d * 0.5]) {
+          for (let i = 0; i < m; i++) {
+            const frac = m === 1 ? 0 : (i / (m - 1) - 0.5);
+            list.push({ x: x0, y: cy + frac * w });
+          }
+        }
+        return list;
+      }
+
+      function waveAmplitudeAt(sources, x, y, lam, phaseTime) {
+        const k = (2 * Math.PI) / lam;
+        let sum = 0;
+        for (let i = 0; i < sources.length; i++) {
+          const s = sources[i];
+          const r = Math.hypot(x - s.x, y - s.y);
+          sum += Math.sin(k * r - phaseTime);
+        }
+        return sum / sources.length;
+      }
+
+      function intensityAt(sources, x, y, lam) {
+        const k = (2 * Math.PI) / lam;
+        let cs = 0;
+        let sn = 0;
+        for (let i = 0; i < sources.length; i++) {
+          const s = sources[i];
+          const r = Math.hypot(x - s.x, y - s.y);
+          cs += Math.cos(k * r);
+          sn += Math.sin(k * r);
+        }
+        const n = sources.length;
+        return (cs * cs + sn * sn) / (n * n);
+      }
+
+      function pathDiffTwoSources(d, x0, x, y) {
+        const r1 = Math.hypot(x - x0, y + d * 0.5);
+        const r2 = Math.hypot(x - x0, y - d * 0.5);
+        return Math.abs(r1 - r2);
+      }
+
+      function selfTest() {
+        const lam = 28;
+        const d = 84;
+        const x0 = 40;
+        const srcTwo = buildSources('two', lam, d, 36, x0);
+        console.assert(srcTwo.length === 2, 'Two-source mode must yield 2 sources');
+        const dsCenter = pathDiffTwoSources(d, x0, 200, 0);
+        console.assert(Math.abs(dsCenter) < 1e-12, 'Centerline path diff must be 0');
+        const r0 = Math.hypot(200 - x0, d * 0.5);
+        const phiPeak = (2 * Math.PI * r0) / lam - Math.PI * 0.5;
+        const ampCenter = waveAmplitudeAt(srcTwo, 200, 0, lam, phiPeak);
+        console.assert(Math.abs(ampCenter - 1) < 1e-12, 'Centerline constructive sum must equal 1');
+
+        // Exact hyperbola point where |r1 - r2| = 0.5 * lam
+        const a = 0.25 * lam;
+        const c = 0.5 * d;
+        const b = Math.sqrt(c * c - a * a);
+        const dx = 160;
+        const yNode = a * Math.sqrt(1 + (dx * dx) / (b * b));
+        const dsNode = pathDiffTwoSources(d, x0, x0 + dx, yNode);
+        console.assert(Math.abs(dsNode - 0.5 * lam) < 1e-9, 'Off-axis hyperbola point path diff');
+        const ampNode = waveAmplitudeAt(srcTwo, x0 + dx, yNode, lam, 0.7);
+        console.assert(Math.abs(ampNode) < 0.02, 'Destructive node must cancel');
+
+        const srcSingle = buildSources('single-slit', lam, d, 36, x0);
+        const srcDouble = buildSources('double-slit', lam, d, 36, x0);
+        console.assert(srcSingle.length >= 7 && srcDouble.length >= 10, 'Slit Huygens arrays populated');
+      }
+      selfTest();
+
+      // --- DOM ---
+      const { $, fmt, setupCanvas, bindSlider, updateSliderFill, bindShortcuts } = window.Phys;
+      const cv = $('cv');
+
+      const TANK_W = 280; // mm
+      const TANK_H = 200; // mm (y in [-100, +100])
+      const BUF_W = 240;
+      const BUF_H = 170;
+
+      // Offscreen buffer for 60fps ImageData rendering
+      const offCv = document.createElement('canvas');
+      offCv.width = BUF_W;
+      offCv.height = BUF_H;
+      const offCtx = offCv.getContext('2d');
+      const imgData = offCtx.createImageData(BUF_W, BUF_H);
+
+      const st = {
+        mode: 'two',
+        lam: 28,
+        d: 84,
+        slitW: 36,
+        freq: 1.0,
+        phase: 0,
+        running: true,
+        showNodal: true,
+        showScreen: true,
+        probe: { x: 215, y: 28 }
+      };
+
+      const getX0 = () => (st.mode === 'two' ? 44 : 62);
+
+      function tankLayout(w, h) {
+        const pad = 16;
+        const screenW = st.showScreen ? Math.min(92, Math.max(66, w * 0.14)) : 0;
+        const availW = Math.max(120, w - pad * 2 - (st.showScreen ? screenW + 12 : 0));
+        const availH = Math.max(120, h - pad * 2);
+        const scale = Math.min(availW / TANK_W, availH / TANK_H);
+        const tw = TANK_W * scale;
+        const th = TANK_H * scale;
+        const tx = pad + (availW - tw) * 0.5;
+        const ty = pad + (availH - th) * 0.5;
+        return { tx, ty, tw, th, scale, screenX: tx + tw + 12, screenW };
+      }
+
+      function renderWaveField(sources, x0) {
+        const data = imgData.data;
+        const k = (2 * Math.PI) / st.lam;
+        const isSlit = st.mode !== 'two';
+
+        for (let py = 0; py < BUF_H; py++) {
+          const yMm = (py / (BUF_H - 1) - 0.5) * TANK_H;
+          for (let px = 0; px < BUF_W; px++) {
+            const xMm = (px / (BUF_W - 1)) * TANK_W;
+            let amp;
+            if (isSlit && xMm < x0) {
+              amp = Math.sin(k * (xMm - x0) - st.phase);
+            } else {
+              amp = waveAmplitudeAt(sources, xMm, yMm, st.lam, st.phase);
+            }
+
+            const idx = (py * BUF_W + px) * 4;
+            const mag = Math.min(1, Math.abs(amp));
+            const alpha = Math.round(mag * 225);
+            if (amp >= 0) {
+              // Swiss Okabe-Ito sky/blue wave crest
+              data[idx] = Math.round(86 * (1 - mag) + 0 * mag);
+              data[idx + 1] = Math.round(180 * (1 - mag) + 114 * mag);
+              data[idx + 2] = Math.round(233 * (1 - mag) + 178 * mag);
+            } else {
+              // Swiss ink trough
+              data[idx] = 17;
+              data[idx + 1] = 17;
+              data[idx + 2] = 17;
+            }
+            data[idx + 3] = alpha;
+          }
+        }
+        offCtx.putImageData(imgData, 0, 0);
+      }
+
+      function drawBarrier(ctx, lay, x0) {
+        const bx = lay.tx + x0 * lay.scale;
+        const toY = (yMm) => lay.ty + (yMm / TANK_H + 0.5) * lay.th;
+        const topY = lay.ty;
+        const botY = lay.ty + lay.th;
+
+        ctx.save();
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'butt';
+
+        const drawSeg = (y1, y2) => {
+          if (y2 <= y1) return;
+          ctx.beginPath(); ctx.moveTo(bx, y1); ctx.lineTo(bx, y2); ctx.stroke();
+        };
+
+        if (st.mode === 'single-slit') {
+          const half = st.slitW * 0.5;
+          drawSeg(topY, toY(-half));
+          drawSeg(toY(half), botY);
+        } else if (st.mode === 'double-slit') {
+          const w = Math.min(st.slitW, Math.max(4, st.d * 0.85));
+          const c1 = -st.d * 0.5, c2 = st.d * 0.5;
+          drawSeg(topY, toY(c1 - w * 0.5));
+          drawSeg(toY(c1 + w * 0.5), toY(c2 - w * 0.5));
+          drawSeg(toY(c2 + w * 0.5), botY);
+        } else {
+          // Two point sources marker dots
+          for (const cy of [-st.d * 0.5, st.d * 0.5]) {
+            ctx.fillStyle = '#009e73';
+            ctx.beginPath();
+            ctx.arc(bx, toY(cy), 5.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#111111';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+
+      function drawNodalLines(ctx, lay, x0) {
+        if (!st.showNodal) return;
+        const toX = (xMm) => lay.tx + xMm * lay.scale;
+        const toY = (yMm) => lay.ty + (yMm / TANK_H + 0.5) * lay.th;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(lay.tx, lay.ty, lay.tw, lay.th);
+        ctx.clip();
+
+        ctx.strokeStyle = '#d55e00';
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([6, 5]);
+
+        if (st.mode === 'single-slit') {
+          const maxM = Math.floor(st.slitW / st.lam);
+          for (let m = 1; m <= maxM; m++) {
+            const sinT = (m * st.lam) / st.slitW;
+            if (sinT >= 0.99) break;
+            const tanT = sinT / Math.sqrt(1 - sinT * sinT);
+            for (const sgn of [-1, 1]) {
+              ctx.beginPath();
+              ctx.moveTo(toX(x0), toY(0));
+              ctx.lineTo(toX(TANK_W), toY(sgn * (TANK_W - x0) * tanT));
+              ctx.stroke();
+            }
+          }
+        } else {
+          const c = st.d * 0.5;
+          for (let k = 0; ; k++) {
+            const a = (k + 0.5) * st.lam * 0.5;
+            if (a >= c - 0.2) break;
+            const b = Math.sqrt(c * c - a * a);
+            for (const sgn of [-1, 1]) {
+              ctx.beginPath();
+              for (let dx = 0; dx <= TANK_W - x0; dx += 4) {
+                const yMm = sgn * a * Math.sqrt(1 + (dx * dx) / (b * b));
+                const px = toX(x0 + dx), py = toY(yMm);
+                if (dx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+              }
+              ctx.stroke();
+            }
+          }
+        }
+        ctx.restore();
+      }
+
+      function drawScreen(ctx, lay, sources) {
+        if (!st.showScreen) return;
+        const sx = lay.screenX;
+        const sw = lay.screenW;
+        const bandW = 12;
+        const plotX = sx + bandW + 6;
+        const plotW = Math.max(24, sw - bandW - 6);
+
+        ctx.save();
+        ctx.strokeStyle = '#d4d4d4';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(sx, lay.ty, bandW, lay.th);
+
+        // Right-edge intensity strip & curve I(y)
+        const steps = 90;
+        ctx.beginPath();
+        for (let i = 0; i <= steps; i++) {
+          const frac = i / steps;
+          const yMm = (frac - 0.5) * TANK_H;
+          const inten = intensityAt(sources, TANK_W, yMm, st.lam);
+          const py = lay.ty + frac * lay.th;
+
+          if (i < steps) {
+            const segH = lay.th / steps + 0.6;
+            const shade = Math.round(255 * (1 - inten));
+            ctx.fillStyle = `rgb(${Math.round(shade * 0.85)}, ${Math.round(114 * inten + shade * 0.92)}, ${Math.round(178 * inten + shade)})`;
+            ctx.fillRect(sx + 1, py, bandW - 2, segH);
+          }
+
+          const gx = plotX + inten * (plotW - 4);
+          if (i === 0) ctx.moveTo(gx, py); else ctx.lineTo(gx, py);
+        }
+        ctx.strokeStyle = '#0072b2';
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+
+        // Baseline and title
+        ctx.strokeStyle = '#737373';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(plotX, lay.ty); ctx.lineTo(plotX, lay.ty + lay.th); ctx.stroke();
+
+        ctx.fillStyle = '#111111';
+        ctx.font = '600 12px ui-monospace, Consolas, monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText('I(y)', plotX + 4, lay.ty + 13);
+        ctx.restore();
+      }
+
+      function drawProbe(ctx, lay, x0) {
+        const toX = (xMm) => lay.tx + xMm * lay.scale;
+        const toY = (yMm) => lay.ty + (yMm / TANK_H + 0.5) * lay.th;
+        const px = toX(st.probe.x), py = toY(st.probe.y);
+        const span = st.mode === 'single-slit' ? st.slitW : st.d;
+        const s1x = toX(x0), s1y = toY(-span * 0.5);
+        const s2x = toX(x0), s2y = toY(span * 0.5);
+
+        ctx.save();
+        ctx.strokeStyle = '#009e73';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(s1x, s1y); ctx.lineTo(px, py);
+        ctx.moveTo(s2x, s2y); ctx.lineTo(px, py);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = '#d55e00';
+        ctx.beginPath(); ctx.arc(px, py, 5.5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        const ds = pathDiffTwoSources(span, x0, st.probe.x, st.probe.y);
+        const label = `P (Δs = ${fmt(ds / st.lam, 2)} λ)`;
+        ctx.font = 'bold 12px ui-monospace, Consolas, monospace';
+        const tw = ctx.measureText(label).width;
+        const lx = Math.min(lay.tx + lay.tw - tw - 10, px + 10);
+        const ly = Math.max(lay.ty + 18, py - 10);
+        ctx.fillStyle = 'rgba(255,255,255,0.92)';
+        ctx.fillRect(lx - 4, ly - 12, tw + 8, 17);
+        ctx.fillStyle = '#111111';
+        ctx.fillText(label, lx, ly);
+        ctx.restore();
+        return ds;
+      }
+
+      function draw() {
+        const { ctx, w, h } = setupCanvas(cv);
+        ctx.clearRect(0, 0, w, h);
+
+        const x0 = getX0();
+        const sources = buildSources(st.mode, st.lam, st.d, st.slitW, x0);
+        const lay = tankLayout(w, h);
+
+        renderWaveField(sources, x0);
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(offCv, lay.tx, lay.ty, lay.tw, lay.th);
+        ctx.restore();
+
+        drawNodalLines(ctx, lay, x0);
+        drawBarrier(ctx, lay, x0);
+
+        // Tank frame
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(lay.tx, lay.ty, lay.tw, lay.th);
+
+        drawScreen(ctx, lay, sources);
+        const ds = drawProbe(ctx, lay, x0);
+
+        const span = st.mode === 'single-slit' ? st.slitW : st.d;
+        $('oLam').textContent = `${fmt(st.lam, 1)} mm`;
+        $('oRatio').textContent = fmt(span / st.lam, 2);
+        $('oKmax').textContent = String(Math.floor(span / st.lam));
+        $('oDelta').textContent = `${fmt(ds / st.lam, 2)} λ (${fmt(ds, 1)} mm)`;
+      }
+
+      // Pointer probe placement inside tank
+      function moveProbeFromEvent(e) {
+        const rect = cv.getBoundingClientRect();
+        const lay = tankLayout(rect.width, rect.height);
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+        const xMm = Math.max(getX0() + 4, Math.min(TANK_W, (mx - lay.tx) / lay.scale));
+        const yMm = Math.max(-TANK_H * 0.5, Math.min(TANK_H * 0.5, ((my - lay.ty) / lay.th - 0.5) * TANK_H));
+        st.probe = { x: xMm, y: yMm };
+        draw();
+      }
+      let dragging = false;
+      cv.addEventListener('pointerdown', (e) => { dragging = true; moveProbeFromEvent(e); });
+      cv.addEventListener('pointermove', (e) => { if (dragging || e.pointerType === 'mouse') moveProbeFromEvent(e); });
+      window.addEventListener('pointerup', () => { dragging = false; });
+
+      bindSlider('sLam', 'vLam', (v) => `${fmt(v, 0)} mm`, (v) => { st.lam = v; draw(); });
+      bindSlider('sD', 'vD', (v) => `${fmt(v, 0)} mm`, (v) => { st.d = v; draw(); });
+      bindSlider('sW', 'vW', (v) => `${fmt(v, 0)} mm`, (v) => { st.slitW = v; draw(); });
+      bindSlider('sF', 'vF', (v) => `${fmt(v, 1)} Hz`, (v) => { st.freq = v; draw(); });
+
+      $('chkNodal').addEventListener('change', (e) => { st.showNodal = e.target.checked; draw(); });
+      $('chkScreen').addEventListener('change', (e) => { st.showScreen = e.target.checked; draw(); });
+
+      const setMode = (mode, btnId) => {
+        st.mode = mode;
+        ['modeTwo', 'modeSingle', 'modeDouble'].forEach((id) => $(id).classList.toggle('active', id === btnId));
+        $('sD').disabled = mode === 'single-slit';
+        $('sW').disabled = mode === 'two';
+        draw();
+      };
+      $('modeTwo').addEventListener('click', () => setMode('two', 'modeTwo'));
+      $('modeSingle').addEventListener('click', () => setMode('single-slit', 'modeSingle'));
+      $('modeDouble').addEventListener('click', () => setMode('double-slit', 'modeDouble'));
+
+      const togglePlay = () => {
+        st.running = !st.running;
+        $('playBtn').textContent = st.running ? 'Szünet' : 'Indít';
+      };
+      const resetAll = () => {
+        st.lam = 28; st.d = 84; st.slitW = 36; st.freq = 1.0; st.phase = 0;
+        st.probe = { x: 215, y: 28 };
+        $('sLam').value = 28; $('vLam').textContent = '28 mm'; updateSliderFill($('sLam'));
+        $('sD').value = 84; $('vD').textContent = '84 mm'; updateSliderFill($('sD'));
+        $('sW').value = 36; $('vW').textContent = '36 mm'; updateSliderFill($('sW'));
+        $('sF').value = 1; $('vF').textContent = '1,0 Hz'; updateSliderFill($('sF'));
+        draw();
+      };
+      $('playBtn').addEventListener('click', togglePlay);
+      $('resetBtn').addEventListener('click', resetAll);
+      bindShortcuts({ onPlay: togglePlay, onReset: resetAll });
+
+      let last = 0;
+      function tick(ts) {
+        if (st.running) {
+          if (!last) last = ts;
+          const dt = Math.min(0.05, (ts - last) / 1000);
+          st.phase += 2 * Math.PI * st.freq * dt;
+          draw();
+        }
+        last = ts;
+        requestAnimationFrame(tick);
+      }
+      setMode('two', 'modeTwo');
+      requestAnimationFrame(tick);
+      window.addEventListener('resize', draw);
+    })();
+  </script>
+</body>
+</html>
