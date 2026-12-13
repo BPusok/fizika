@@ -1,24 +1,56 @@
+/* ==========================================================================
+   Design System — 3-Layer Token Architecture (Primitive -> Semantic -> Component)
+   ========================================================================== */
 :root {
-  --bg: #ffffff;
-  --panel: #ffffff;
-  --panel-alt: #fafafa;
-  --tab-active: #f5f5f5;
-  --tab-border: #d4d4d4;
-  --ink: #111111;
-  --muted: #737373;
-  --desc: #525252;
-  --border: #e5e5e5;
-  --border-strong: #111111;
-  --track: #e5e5e5;
-  --star: #d97706;
+  /* Layer 1: Primitive tokens */
+  --p-paper: #ffffff;
+  --p-paper-soft: #fafafa;
+  --p-neutral-100: #f5f5f5;
+  --p-neutral-200: #e5e5e5;
+  --p-neutral-300: #d4d4d4;
+  --p-neutral-500: #737373;
+  --p-neutral-600: #525252;
+  --p-ink-900: #111111;
+  --p-okabe-blue: #0072b2;
+  --p-okabe-orange: #d55e00;
+  --p-okabe-green: #009e73;
+  --p-okabe-purple: #cc79a7;
+  --p-okabe-amber: #e69f00;
+  --p-okabe-sky: #56b4e9;
+  --p-star-amber: #d97706;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-pill: 999px;
+
+  /* Layer 2: Semantic tokens */
+  --bg: var(--p-paper);
+  --panel: var(--p-paper);
+  --panel-alt: var(--p-paper-soft);
+  --tab-active: var(--p-neutral-100);
+  --tab-border: var(--p-neutral-300);
+  --ink: var(--p-ink-900);
+  --muted: var(--p-neutral-500);
+  --desc: var(--p-neutral-600);
+  --border: var(--p-neutral-200);
+  --border-strong: var(--p-ink-900);
+  --track: var(--p-neutral-200);
+  --star: var(--p-star-amber);
   --mono: ui-monospace, SFMono-Regular, Consolas, Menlo, monospace;
-  /* Okabe-Ito colorblind-safe accents (for canvas drawings & formulas) */
-  --c-blue: #0072b2;
-  --c-orange: #d55e00;
-  --c-green: #009e73;
-  --c-purple: #cc79a7;
-  --c-amber: #e69f00;
-  --c-sky: #56b4e9;
+
+  /* Okabe-Ito colorblind-safe accents (canvas drawings, formulas & category dots) */
+  --c-blue: var(--p-okabe-blue);
+  --c-orange: var(--p-okabe-orange);
+  --c-green: var(--p-okabe-green);
+  --c-purple: var(--p-okabe-purple);
+  --c-amber: var(--p-okabe-amber);
+  --c-sky: var(--p-okabe-sky);
+
+  /* Layer 3: Component tokens */
+  --grid-dot-size: 18px;
+  --brand-pill-border: var(--border-strong);
+  --card-hover-bg: var(--panel-alt);
+  --slider-track-h: 4px;
+  --slider-thumb-size: 17px;
 }
 :root[data-theme="dark"] {
   --bg: #0e0e10;
@@ -382,6 +414,8 @@ body.home {
   min-height: 100%;
   line-height: 1.45;
   padding: 2rem clamp(1rem, 4vw, 3rem) 3.5rem;
+  background-image: radial-gradient(var(--border) 1px, transparent 1px);
+  background-size: 22px 22px;
 }
 body.home header,
 body.home .filters,
@@ -401,8 +435,38 @@ body.home header {
   border-bottom: 1px solid var(--border);
   background: transparent;
 }
-body.home header h1 { margin: 0 0 0.2rem; font-size: 1.9rem; letter-spacing: -0.03em; }
-body.home header p { margin: 0; color: var(--muted); font-size: 0.98rem; }
+.brand-lockup {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+.brand-mark {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  display: block;
+}
+.brand-pill {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--brand-pill-border);
+  border-radius: var(--radius-pill);
+  padding: 0.1rem 0.58rem;
+  margin-bottom: 0.28rem;
+}
+.cat-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+body.home header h1 { margin: 0 0 0.15rem; font-size: 1.85rem; letter-spacing: -0.03em; }
+body.home header p { margin: 0; color: var(--muted); font-size: 0.96rem; }
 
 body.home .filters {
   flex-wrap: wrap;

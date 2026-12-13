@@ -5,16 +5,33 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Fizika, Matematika és Geometria – Interaktív bemutatók</title>
+  <meta name="description"
+    content="38 interaktív fizika, matematika és 3D geometria szimuláció kivetítőre, táblára és mobilra – telepítés nélkül.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://fizikaszertar.hu/">
+  <meta property="og:title" content="Fizika, Matematika és Geometria – Interaktív szertár">
+  <meta property="og:description"
+    content="38 interaktív szimuláció (8–12. évfolyam fizika, matematika, 3D geometria és érettségi labor) – fizikaszertar.hu">
+  <meta property="og:image" content="https://fizikaszertar.hu/assets/social-preview.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://fizikaszertar.hu/assets/social-preview.png">
+  <meta name="theme-color" content="#111111">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="stylesheet" href="css/style.css">
 </head>
 
 <body class="home">
   <header>
-    <div>
-      <h1>Fizika, Matematika és Geometria</h1>
-      <p>Interaktív órai bemutatók témakörönként, telepítés és internet nélkül.</p>
-    </div>
-    <button type="button" class="fbtn" id="themeBtn" title="Világos / Sötét kivetítő mód">☾</button>
+      <div class="brand-lockup">
+        <img src="assets/favicon.svg" alt="" class="brand-mark" width="48" height="48">
+        <div>
+          <span class="brand-pill">fizikaszertar.hu</span>
+          <h1>Fizika, Matematika és Geometria</h1>
+          <p>Interaktív órai bemutatók témakörönként, telepítés és internet nélkül.</p>
+        </div>
+      </div>
+      <button type="button" class="fbtn" id="themeBtn" title="Világos / Sötét kivetítő mód">☾</button>
   </header>
 
   <nav class="filters" aria-label="Szűrők">
@@ -66,6 +83,7 @@
         { file: 'demos/8-holdfazisok.html', cat: 'astro', topic: 'Csillagászat', level: 'közép', title: 'Holdfázisok és fogyatkozások', desc: 'Nap–Föld–Hold felülnézet, látható fázisok, nap- és holdfogyatkozás.' },
         { file: 'demos/9-bolygopalya.html', cat: 'astro', topic: 'Égi mechanika', level: 'közép', title: 'Bolygópálya (Kepler)', desc: 'Kör-, ellipszis- és üstököspályák, Kepler II. egyenlő területek színezve.' },
 
+        { file: 'demos/mat-abrazolo.html', cat: 'math', topic: 'Analízis', level: 'közép', title: 'Szabad függvényábrázoló', desc: 'Tetszőleges f(x) és g(x) képlet beírása, paraméteres animáció, zérushelyek és metszéspontok.' },
         { file: 'demos/mat-fuggveny.html', cat: 'math', topic: 'Analízis', level: 'közép', title: 'Függvénytranszformációk', desc: 'Eltolás, nyújtás, tükrözés alapfüggvényeken, zérushelyekkel és Tippelj! móddal.' },
         { file: 'demos/mat-egysegkor.html', cat: 'math', topic: 'Trigonometria', level: 'közép', title: 'Egységkör és trigonometria', desc: 'Húzható szög az egységkörön, élő sin, cos és tan görbe kivetítéssel.' },
         { file: 'demos/mat-derivalt.html', cat: 'math', topic: 'Analízis', level: 'emelt', title: 'Derivált és érintő', desc: 'Szelőből érintő (h → 0 animáció), változási sebesség és f\'(x) grafikon.' },
@@ -93,6 +111,16 @@
       let onlyEmelt = false;
       let onlyFavs = false;
       let query = '';
+
+      const CAT_COLOR = {
+        mech: 'var(--c-blue)',
+        thermo: 'var(--c-orange)',
+        em: 'var(--c-amber)',
+        modern: 'var(--c-purple)',
+        astro: 'var(--c-sky)',
+        math: 'var(--c-green)',
+        geo: 'var(--c-orange)'
+      };
 
       const grid = document.getElementById('grid');
       document.querySelector('[data-cat="all"]').textContent = `Összes (${DEMOS.length})`;
@@ -126,6 +154,7 @@
           a.innerHTML = `
             <div class="card-top">
               <div class="meta">
+                <span class="cat-dot" style="background:${CAT_COLOR[d.cat] || 'var(--c-blue)'}"></span>
                 <span>${d.topic.toUpperCase()}</span>
                 ${badge}
               </div>

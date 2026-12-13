@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Sablon demó — Fizika &amp; Matematika</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <!-- 1. Always link the shared Swiss-textbook CSS & core helpers (zero external deps, offline-ready) -->
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Sablon: Harmonikus hullám</h1>
+    <div class="toolbar">
+      <button type="button" id="preSlow" class="active">Lassú</button>
+      <button type="button" id="preFast">Gyors</button>
+      <button type="button" id="fsBtn" title="Teljes képernyő (F)">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv"></canvas>
+      </div>
+      <div class="readouts">
+        <div class="stat"><span class="label">Idő (t)</span><strong id="oT">0,0 s</strong></div>
+        <div class="stat"><span class="label">Amplitúdó (A)</span><strong id="oA">1,0</strong></div>
+        <div class="stat"><span class="label">Pillanatnyi y(0)</span><strong id="oY">0,00</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" id="playBtn" class="primary">Szünet</button>
+        <button type="button" id="resetBtn">Újra</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="sA"><span class="dot" style="background:var(--c-blue)"></span>Amplitúdó (A)</label>
+          <span class="val" id="vA">1,0</span>
+        </div>
+        <input type="range" id="sA" min="0.2" max="2.5" step="0.1" value="1">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="sF"><span class="dot" style="background:var(--c-orange)"></span>Frekvencia (f)</label>
+          <span class="val" id="vF">1,0 Hz</span>
+        </div>
+        <input type="range" id="sF" min="0.2" max="3" step="0.1" value="1">
+      </div>
+
+      <details>
+        <summary>Képletek</summary>
+        <div class="formulas">
+          <div>y(x, t) = <span class="c-blue">A</span> · sin(2π · (<span class="c-orange">f</span>·t − x/λ))</div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>Szóköz</strong> indít/szünet · <strong>R</strong> újra · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      // --- Pure physics / math (keep above // --- DOM --- so automated Node selfTest() can run it) ---
+      function waveY(A, f, x, t) {
+        return A * Math.sin(2 * Math.PI * (f * t - x * 0.25));
+      }
+
+      function selfTest() {
+        console.assert(Math.abs(waveY(2, 1, 0, 0)) < 1e-12, 'y(0,0) must be 0');
+        console.assert(Math.abs(waveY(2, 1, 0, 0.25) - 2) < 1e-12, 'Peak at quarter period');
+      }
+      selfTest();
+
+      // --- DOM ---
+      const { $, fmt, setupCanvas, bindSlider, updateSliderFill, bindShortcuts } = window.Phys;
+      const cv = $('cv');
+      const st = { A: 1, f: 1, t: 0, running: true };
+
+      function draw() {
+        const { ctx, w, h } = setupCanvas(cv);
+        // Clear so the CSS 18px Swiss dot-grid shows cleanly underneath
+        ctx.clearRect(0, 0, w, h);
+
+        const cy = h * 0.5;
+        const ampPx = h * 0.26;
+        ctx.strokeStyle = '#e5e5e5';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(w, cy); ctx.stroke();
+
+        // Okabe-Ito curve (#0072b2)
+        ctx.strokeStyle = '#0072b2';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        for (let px = 0; px <= w; px += 3) {
+          const x = (px / w) * 8;
+          const py = cy - waveY(st.A, st.f, x, st.t) * ampPx;
+          if (px === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+
+        // Highlighted point at x = 0 (#d55e00)
+        const y0 = waveY(st.A, st.f, 0, st.t);
+        ctx.fillStyle = '#d55e00';
+        ctx.beginPath(); ctx.arc(24, cy - y0 * ampPx, 7, 0, Math.PI * 2); ctx.fill();
+
+        $('oT').textContent = `${fmt(st.t, 1)} s`;
+        $('oA').textContent = fmt(st.A, 1);
+        $('oY').textContent = fmt(y0, 2);
+      }
+
+      bindSlider('sA', 'vA', (v) => fmt(v, 1), (v) => { st.A = v; draw(); });
+      bindSlider('sF', 'vF', (v) => `${fmt(v, 1)} Hz`, (v) => { st.f = v; draw(); });
+
+      const togglePlay = () => {
+        st.running = !st.running;
+        $('playBtn').textContent = st.running ? 'Szünet' : 'Indít';
+      };
+      const resetAll = () => { st.t = 0; draw(); };
+      $('playBtn').addEventListener('click', togglePlay);
+      $('resetBtn').addEventListener('click', resetAll);
+      bindShortcuts({ onPlay: togglePlay, onReset: resetAll });
+
+      $('preSlow').addEventListener('click', () => {
+        st.f = 0.5; $('sF').value = 0.5; $('vF').textContent = '0,5 Hz'; updateSliderFill($('sF'));
+        $('preSlow').classList.add('active'); $('preFast').classList.remove('active');
+      });
+      $('preFast').addEventListener('click', () => {
+        st.f = 2.0; $('sF').value = 2.0; $('vF').textContent = '2,0 Hz'; updateSliderFill($('sF'));
+        $('preFast').classList.add('active'); $('preSlow').classList.remove('active');
+      });
+
+      let last = 0;
+      function tick(ts) {
+        if (st.running) {
+          if (!last) last = ts;
+          st.t += Math.min(0.05, (ts - last) / 1000);
+          draw();
+        }
+        last = ts;
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+      window.addEventListener('resize', draw);
+      draw();
+    })();
+  </script>
+</body>
+</html>
+

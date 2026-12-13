@@ -1,0 +1,722 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Szabad függvényábrázoló — Matematika</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <style>
+    .expr-input {
+      width: 100%;
+      font-family: var(--mono);
+      font-size: 16px;
+      font-weight: 600;
+      padding: 0.42rem 0.6rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--ink);
+      outline: none;
+    }
+    .expr-input:focus { border-color: var(--border-strong); }
+    .expr-input.err { border-color: var(--c-orange); }
+    .expr-err {
+      font-size: 0.78rem;
+      color: var(--c-orange);
+      font-weight: 600;
+      min-height: 1em;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Szabad függvényábrázoló</h1>
+    <div class="toolbar">
+      <button type="button" id="prePoly" class="active">Polinom</button>
+      <button type="button" id="preInter">Metszéspont</button>
+      <button type="button" id="preRat">Racionális</button>
+      <button type="button" id="preWave">Paraméteres hullám</button>
+      <button type="button" id="fsBtn">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv" style="touch-action:none"></canvas>
+        <div class="overlay-hint">Húzd a mozgatáshoz · görgő / két ujjal nagyítás · kattints érték leolvasásához</div>
+      </div>
+      <div class="readouts">
+        <div class="stat"><span class="label">Kurzor x</span><strong id="oX">—</strong></div>
+        <div class="stat"><span class="label">f(x)</span><strong id="oFx">—</strong></div>
+        <div class="stat"><span class="label">g(x)</span><strong id="oGx">—</strong></div>
+        <div class="stat"><span class="label">f(0)</span><strong id="oF0">—</strong></div>
+        <div class="stat"><span class="label">Zérushelyek</span><strong id="oRoots">—</strong></div>
+        <div class="stat"><span class="label">Metszéspontok</span><strong id="oInter">—</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" id="animBtn" class="primary">a animáció</button>
+        <button type="button" id="resetBtn">Alapnézet</button>
+      </div>
+
+      <div class="row">
+        <button type="button" id="zoomInBtn">Nagyítás (+)</button>
+        <button type="button" id="zoomOutBtn">Kicsinyítés (−)</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="inF"><span class="dot" style="background:var(--c-blue)"></span>f(x) =</label>
+        </div>
+        <input type="text" id="inF" class="expr-input" value="x^3 - 3x" spellcheck="false" autocomplete="off">
+        <div id="errF" class="expr-err"></div>
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="inG"><span class="dot" style="background:var(--c-orange)"></span>g(x) =</label>
+        </div>
+        <input type="text" id="inG" class="expr-input" value="" placeholder="opcionális, pl. 0,5x + 1" spellcheck="false" autocomplete="off">
+        <div id="errG" class="expr-err"></div>
+      </div>
+
+      <div class="control">
+        <div class="control-head"><label for="sA">Paraméter (a)</label><span class="val" id="vA">1,0</span></div>
+        <input type="range" id="sA" min="-5" max="5" step="0.1" value="1">
+      </div>
+
+      <label class="toggle-row">
+        <input type="checkbox" id="chkRoots" checked>
+        <span>Zérushelyek és metszéspontok</span>
+      </label>
+
+      <label class="toggle-row">
+        <input type="checkbox" id="chkTan">
+        <span>Érintő a kurzornál</span>
+      </label>
+
+      <details>
+        <summary>Írható szintaxis és példák</summary>
+        <div class="formulas">
+          <div><span class="c-blue">Alap:</span> <code>+ - * / ^</code>, <code>2x</code>, <code>(x+1)(x-1)</code>, <code>|x-2|</code></div>
+          <div><span class="c-orange">Függvények:</span> <code>sin, cos, tg, ctg, sqrt, abs, ln, lg, log2, exp</code></div>
+          <div><span class="c-green">Állandók / paraméter:</span> <code>pi, e, x, a</code> (tizedesvessző is: <code>0,5x</code>)</div>
+          <div><span class="c-purple">Példa:</span> <code>a*sin(2x) + 0,5|x|</code> vagy <code>(x^2 - 4)/(x - 2)</code></div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>Szóköz</strong> a animáció · <strong>R</strong> alapnézet · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      // --- Safe recursive-descent math compiler (no eval / new Function) ---
+      const FUNCS = {
+        sin: Math.sin, cos: Math.cos, tan: Math.tan, tg: Math.tan,
+        cot: (v) => 1 / Math.tan(v), ctg: (v) => 1 / Math.tan(v),
+        asin: Math.asin, arcsin: Math.asin, acos: Math.acos, arccos: Math.acos,
+        atan: Math.atan, arctg: Math.atan,
+        sqrt: Math.sqrt, cbrt: Math.cbrt, abs: Math.abs,
+        ln: Math.log, lg: Math.log10, log: Math.log10, log2: Math.log2,
+        exp: Math.exp, floor: Math.floor, ceil: Math.ceil, round: Math.round,
+        sign: Math.sign, sgn: Math.sign
+      };
+
+      function preprocess(raw) {
+        return raw.trim()
+          .replace(/[−–]/g, '-')
+          .replace(/[×·]/g, '*')
+          .replace(/÷/g, '/')
+          .replace(/²/g, '^2')
+          .replace(/³/g, '^3')
+          .replace(/π/g, 'pi')
+          .replace(/√/g, 'sqrt')
+          .replace(/(\d),(\d)/g, '$1.$2')
+          .toLowerCase();
+      }
+
+      function tokenize(src) {
+        const toks = [];
+        let i = 0;
+        while (i < src.length) {
+          const ch = src[i];
+          if (/\s/.test(ch)) { i++; continue; }
+          if (/[0-9.]/.test(ch)) {
+            let num = '';
+            let dots = 0;
+            while (i < src.length && /[0-9.]/.test(src[i])) {
+              if (src[i] === '.') dots++;
+              num += src[i++];
+            }
+            if (dots > 1 || num === '.') return null;
+            toks.push({ t: 'num', v: parseFloat(num) });
+            continue;
+          }
+          if (/[a-z]/.test(ch)) {
+            let id = '';
+            while (i < src.length && /[a-z0-9]/.test(src[i])) id += src[i++];
+            toks.push({ t: 'id', v: id });
+            continue;
+          }
+          if ('+-*/^()|'.includes(ch)) {
+            toks.push({ t: ch, v: ch });
+            i++;
+            continue;
+          }
+          return null;
+        }
+        return toks;
+      }
+
+      function compileExpr(raw) {
+        const clean = preprocess(raw);
+        if (!clean) return { fn: null, error: null };
+        const toks = tokenize(clean);
+        if (!toks) return { fn: null, error: 'Ismeretlen karakter' };
+
+        let pos = 0;
+        let insideAbs = 0;
+        const peek = () => toks[pos];
+        const next = () => toks[pos++];
+
+        function canStartImplicitMul(tok) {
+          if (!tok) return false;
+          if (tok.t === 'num' || tok.t === 'id' || tok.t === '(') return true;
+          return tok.t === '|' && insideAbs === 0;
+        }
+
+        function parseAddSub() {
+          let left = parseMulDiv();
+          while (peek() && (peek().t === '+' || peek().t === '-')) {
+            const op = next().t;
+            const right = parseMulDiv();
+            const l = left, r = right;
+            left = op === '+' ? (x, a) => l(x, a) + r(x, a) : (x, a) => l(x, a) - r(x, a);
+          }
+          return left;
+        }
+
+        function parseMulDiv() {
+          let left = parseUnary();
+          while (peek()) {
+            const tk = peek();
+            if (tk.t === '*' || tk.t === '/') {
+              next();
+              const right = parseUnary();
+              const l = left, r = right;
+              left = tk.t === '*' ? (x, a) => l(x, a) * r(x, a) : (x, a) => l(x, a) / r(x, a);
+            } else if (canStartImplicitMul(tk)) {
+              const right = parseUnary();
+              const l = left, r = right;
+              left = (x, a) => l(x, a) * r(x, a);
+            } else {
+              break;
+            }
+          }
+          return left;
+        }
+
+        function parseUnary() {
+          if (peek() && (peek().t === '-' || peek().t === '+')) {
+            const op = next().t;
+            const inner = parseUnary();
+            return op === '-' ? (x, a) => -inner(x, a) : inner;
+          }
+          return parsePow();
+        }
+
+        function parsePow() {
+          const base = parsePrimary();
+          if (peek() && peek().t === '^') {
+            next();
+            const exp = parseUnary();
+            return (x, a) => Math.pow(base(x, a), exp(x, a));
+          }
+          return base;
+        }
+
+        function parsePrimary() {
+          const tk = peek();
+          if (!tk) throw new Error('Hiányzó kifejezés');
+          if (tk.t === 'num') { next(); const val = tk.v; return () => val; }
+          if (tk.t === '(') {
+            next();
+            const inner = parseAddSub();
+            if (!peek() || peek().t !== ')') throw new Error('Hiányzó )');
+            next();
+            return inner;
+          }
+          if (tk.t === '|') {
+            next();
+            insideAbs++;
+            const inner = parseAddSub();
+            insideAbs--;
+            if (!peek() || peek().t !== '|') throw new Error('Hiányzó |');
+            next();
+            return (x, a) => Math.abs(inner(x, a));
+          }
+          if (tk.t === 'id') {
+            next();
+            const id = tk.v;
+            if (id === 'x') return (x) => x;
+            if (id === 'a') return (_, a) => a;
+            if (id === 'pi') return () => Math.PI;
+            if (id === 'e') return () => Math.E;
+            const fn = FUNCS[id];
+            if (!fn) throw new Error('Ismeretlen: ' + id);
+            if (!peek() || peek().t !== '(') throw new Error('Zárójel kell: ' + id + '(...)');
+            next();
+            const arg = parseAddSub();
+            if (!peek() || peek().t !== ')') throw new Error('Hiányzó )');
+            next();
+            return (x, a) => fn(arg(x, a));
+          }
+          throw new Error('Váratlan elem');
+        }
+
+        try {
+          const fn = parseAddSub();
+          if (pos !== toks.length) return { fn: null, error: 'Hibás kifejezés' };
+          return { fn, error: null };
+        } catch (err) {
+          return { fn: null, error: err.message || 'Hibás kifejezés' };
+        }
+      }
+
+      // --- Root & intersection finder ---
+      function findZeros(diffFn, xMin, xMax) {
+        const N = 400;
+        const dx = (xMax - xMin) / N;
+        const roots = [];
+        let prevX = xMin;
+        let prevY = diffFn(prevX);
+
+        const pushRoot = (r) => {
+          if (!Number.isFinite(r)) return;
+          if (roots.length && Math.abs(roots[roots.length - 1] - r) < 1e-3) return;
+          if (Math.abs(diffFn(r)) < 0.05) roots.push(r);
+        };
+
+        for (let i = 1; i <= N; i++) {
+          const x = xMin + i * dx;
+          const y = diffFn(x);
+          if (Number.isFinite(y) && Math.abs(y) < 1e-7) pushRoot(x);
+          else if (Number.isFinite(prevY) && Number.isFinite(y) && prevY * y < 0) {
+            // Skip vertical asymptotes / poles
+            const mid = diffFn(0.5 * (prevX + x));
+            if (Number.isFinite(mid) && Math.abs(mid) <= Math.max(Math.abs(prevY), Math.abs(y)) + 2) {
+              let lo = prevX, hi = x, yLo = prevY;
+              for (let k = 0; k < 28; k++) {
+                const m = 0.5 * (lo + hi);
+                const ym = diffFn(m);
+                if (!Number.isFinite(ym)) { lo = NaN; break; }
+                if (yLo * ym <= 0) hi = m;
+                else { lo = m; yLo = ym; }
+              }
+              if (Number.isFinite(lo)) pushRoot(0.5 * (lo + hi));
+            }
+          }
+          prevX = x;
+          prevY = y;
+        }
+        return roots;
+      }
+
+      function selfTest() {
+        const c = (expr, x = 0, a = 1) => {
+          const res = compileExpr(expr);
+          console.assert(res.fn && !res.error, 'Compile failed: ' + expr, res.error);
+          return res.fn(x, a);
+        };
+        // Precedence & right-associative power
+        console.assert(c('-x^2', 3) === -9, '-x^2 should be -9');
+        console.assert(c('(-x)^2', 3) === 9, '(-x)^2 should be 9');
+        console.assert(c('2^3^2') === 512, '2^3^2 should be 512');
+        console.assert(Math.abs(c('2^-3') - 0.125) < 1e-12, '2^-3 should be 0.125');
+
+        // Implicit multiplication
+        console.assert(c('2x^2 - 3x + 1', 2) === 3, '2x^2-3x+1 at 2');
+        console.assert(c('2(x+1)(x-1)', 3) === 16, '2(x+1)(x-1) at 3');
+        console.assert(Math.abs(c('2sin(pi/6)') - 1) < 1e-12, '2sin(pi/6) = 1');
+
+        // Hungarian decimal comma & aliases
+        console.assert(Math.abs(c('0,5x + tg(pi/4) + lg(100) + ln(e)', 4) - 6) < 1e-12, 'Hungarian aliases');
+
+        // Absolute value bars
+        console.assert(c('|x - 5| + |-2|', 2) === 5, 'Abs sum');
+        console.assert(c('||x| - 3|', -1) === 2, 'Nested abs');
+
+        // Parameter a
+        console.assert(c('a*x + 1', 3, 2) === 7, 'Parameter a');
+
+        // Invalid syntax returns null fn + error
+        for (const bad of ['2 + * 3', 'sin(', 'foo(x)']) {
+          const r = compileExpr(bad);
+          console.assert(r.fn === null && r.error, 'Should fail: ' + bad);
+        }
+
+        // Root finder (ignores poles)
+        const fQuad = compileExpr('x^2 - x - 2').fn;
+        const z = findZeros((x) => fQuad(x, 1), -5, 5);
+        console.assert(z.length === 2 && Math.abs(z[0] + 1) < 1e-5 && Math.abs(z[1] - 2) < 1e-5, 'Quad roots', z);
+        const fPole = compileExpr('1/x').fn;
+        console.assert(findZeros((x) => fPole(x, 1), -2, 2).length === 0, 'Pole must not be a root');
+      }
+      selfTest();
+
+      // --- DOM ---
+      const { $, fmt, setupCanvas, bindSlider, updateSliderFill, bindShortcuts } = window.Phys;
+      const cv = $('cv');
+
+      const st = {
+        cx: 0, cy: 0,
+        xSpan: 16,
+        a: 1,
+        anim: false,
+        animDir: 1,
+        showRoots: true,
+        showTan: false,
+        probeX: null,
+        fComp: compileExpr($('inF').value),
+        gComp: compileExpr($('inG').value)
+      };
+
+      function niceStep(span) {
+        const raw = span / 9;
+        const pow = Math.pow(10, Math.floor(Math.log10(raw)));
+        const n = raw / pow;
+        return (n < 1.5 ? 1 : n < 3.5 ? 2 : n < 7.5 ? 5 : 10) * pow;
+      }
+
+      function fmtNum(v) {
+        if (!Number.isFinite(v)) return '—';
+        if (Math.abs(v) < 1e-9) return '0';
+        return Math.abs(v) >= 1000 || (Math.abs(v) < 0.01 && v !== 0)
+          ? v.toExponential(2).replace('.', ',')
+          : fmt(v, 2).replace(/,00$/, '');
+      }
+
+      function plotCurve(ctx, fn, xMin, xMax, yMin, yMax, toPxX, toPxY, color) {
+        if (!fn) return;
+        const N = 900;
+        const dx = (xMax - xMin) / N;
+        const ySpan = yMax - yMin;
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        let penDown = false;
+        let prevX = xMin, prevY = NaN;
+
+        for (let i = 0; i <= N; i++) {
+          const x = xMin + i * dx;
+          const y = fn(x, st.a);
+          const ok = Number.isFinite(y) && Math.abs(y - st.cy) < ySpan * 4;
+          if (!ok) {
+            penDown = false;
+            prevX = x; prevY = NaN;
+            continue;
+          }
+          if (penDown && Math.abs(y - prevY) > ySpan * 0.6) {
+            // Check midpoint monotonicity to distinguish steep curves from vertical asymptotes
+            const ym = fn(0.5 * (prevX + x), st.a);
+            const lo = Math.min(prevY, y), hi = Math.max(prevY, y);
+            if (!Number.isFinite(ym) || ym < lo || ym > hi) {
+              penDown = false;
+            }
+          }
+          const px = toPxX(x), py = toPxY(y);
+          if (!penDown) { ctx.moveTo(px, py); penDown = true; }
+          else ctx.lineTo(px, py);
+          prevX = x; prevY = y;
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      let lastBounds = { xMin: -8, xMax: 8, yMin: -5, yMax: 5, pxPerUnit: 40 };
+
+      function draw() {
+        const { ctx, w, h } = setupCanvas(cv);
+        ctx.clearRect(0, 0, w, h);
+
+        const pxPerUnit = w / st.xSpan;
+        const ySpan = h / pxPerUnit;
+        const xMin = st.cx - st.xSpan / 2, xMax = st.cx + st.xSpan / 2;
+        const yMin = st.cy - ySpan / 2, yMax = st.cy + ySpan / 2;
+        lastBounds = { xMin, xMax, yMin, yMax, pxPerUnit };
+
+        const toPxX = (x) => (x - xMin) * pxPerUnit;
+        const toPxY = (y) => h - (y - yMin) * pxPerUnit;
+
+        // Grid
+        const step = niceStep(Math.max(st.xSpan, ySpan));
+        ctx.strokeStyle = '#e5e5e5';
+        ctx.lineWidth = 1;
+        ctx.fillStyle = '#737373';
+        ctx.font = '12px ui-monospace, Consolas, monospace';
+
+        const gx0 = Math.ceil(xMin / step) * step;
+        for (let x = gx0; x <= xMax + 1e-9; x += step) {
+          const px = toPxX(x);
+          ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, h); ctx.stroke();
+          if (Math.abs(x) > 1e-9) {
+            const ay = Math.max(14, Math.min(h - 6, toPxY(0) + 14));
+            ctx.textAlign = 'center';
+            ctx.fillText(fmtNum(x), px, ay);
+          }
+        }
+        const gy0 = Math.ceil(yMin / step) * step;
+        for (let y = gy0; y <= yMax + 1e-9; y += step) {
+          const py = toPxY(y);
+          ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(w, py); ctx.stroke();
+          if (Math.abs(y) > 1e-9) {
+            const ax = Math.max(28, Math.min(w - 8, toPxX(0) - 6));
+            ctx.textAlign = 'right';
+            ctx.fillText(fmtNum(y), ax, py + 4);
+          }
+        }
+
+        // Axes
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 1.6;
+        if (xMin <= 0 && xMax >= 0) {
+          const ax = toPxX(0);
+          ctx.beginPath(); ctx.moveTo(ax, 0); ctx.lineTo(ax, h); ctx.stroke();
+        }
+        if (yMin <= 0 && yMax >= 0) {
+          const ay = toPxY(0);
+          ctx.beginPath(); ctx.moveTo(0, ay); ctx.lineTo(w, ay); ctx.stroke();
+        }
+
+        const f = st.fComp.fn;
+        const g = st.gComp.fn;
+        plotCurve(ctx, g, xMin, xMax, yMin, yMax, toPxX, toPxY, '#d55e00');
+        plotCurve(ctx, f, xMin, xMax, yMin, yMax, toPxX, toPxY, '#0072b2');
+
+        // Roots & intersections
+        let roots = [], inters = [];
+        if (st.showRoots && f) {
+          roots = findZeros((x) => f(x, st.a), xMin, xMax);
+          for (const r of roots) {
+            const px = toPxX(r), py = toPxY(0);
+            ctx.fillStyle = '#009e73';
+            ctx.beginPath(); ctx.arc(px, py, 5.5, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke();
+          }
+          if (g) {
+            inters = findZeros((x) => f(x, st.a) - g(x, st.a), xMin, xMax);
+            for (const ix of inters) {
+              const iy = f(ix, st.a);
+              if (!Number.isFinite(iy)) continue;
+              const px = toPxX(ix), py = toPxY(iy);
+              ctx.fillStyle = '#cc79a7';
+              ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI * 2); ctx.fill();
+              ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke();
+            }
+          }
+        }
+
+        // Probe line & optional numerical tangent
+        if (st.probeX !== null && f) {
+          const px = toPxX(st.probeX);
+          ctx.save();
+          ctx.strokeStyle = '#737373';
+          ctx.setLineDash([4, 4]);
+          ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, h); ctx.stroke();
+          ctx.restore();
+
+          const fy = f(st.probeX, st.a);
+          if (Number.isFinite(fy)) {
+            if (st.showTan) {
+              const eps = 1e-4;
+              const slope = (f(st.probeX + eps, st.a) - f(st.probeX - eps, st.a)) / (2 * eps);
+              if (Number.isFinite(slope)) {
+                ctx.save();
+                ctx.strokeStyle = '#009e73';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(toPxX(xMin), toPxY(fy + slope * (xMin - st.probeX)));
+                ctx.lineTo(toPxX(xMax), toPxY(fy + slope * (xMax - st.probeX)));
+                ctx.stroke();
+                ctx.restore();
+              }
+            }
+            ctx.fillStyle = '#0072b2';
+            ctx.beginPath(); ctx.arc(px, toPxY(fy), 6, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
+          }
+          if (g) {
+            const gy = g(st.probeX, st.a);
+            if (Number.isFinite(gy)) {
+              ctx.fillStyle = '#d55e00';
+              ctx.beginPath(); ctx.arc(px, toPxY(gy), 5.5, 0, Math.PI * 2); ctx.fill();
+              ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke();
+            }
+          }
+        }
+
+        // Readouts
+        const px = st.probeX;
+        $('oX').textContent = px !== null ? fmtNum(px) : '—';
+        $('oFx').textContent = (px !== null && f) ? fmtNum(f(px, st.a)) : '—';
+        $('oGx').textContent = (px !== null && g) ? fmtNum(g(px, st.a)) : '—';
+        $('oF0').textContent = f ? fmtNum(f(0, st.a)) : '—';
+        $('oRoots').textContent = st.showRoots && f
+          ? (roots.length ? roots.slice(0, 3).map(fmtNum).join('; ') + (roots.length > 3 ? '…' : '') : 'nincs')
+          : '—';
+        $('oInter').textContent = st.showRoots && f && g
+          ? (inters.length ? inters.slice(0, 3).map(fmtNum).join('; ') + (inters.length > 3 ? '…' : '') : 'nincs')
+          : '—';
+      }
+
+      // --- Pan, zoom, and pointer probe ---
+      const ptrs = new Map();
+      let lastPinch = 0;
+      let moved = false;
+
+      cv.addEventListener('pointerdown', (e) => {
+        cv.setPointerCapture(e.pointerId);
+        ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        moved = false;
+        if (ptrs.size === 2) {
+          const [p1, p2] = [...ptrs.values()];
+          lastPinch = Math.hypot(p1.x - p2.x, p1.y - p2.y);
+        }
+      });
+
+      cv.addEventListener('pointermove', (e) => {
+        const rect = cv.getBoundingClientRect();
+        if (!ptrs.has(e.pointerId)) {
+          st.probeX = lastBounds.xMin + (e.clientX - rect.left) / lastBounds.pxPerUnit;
+          draw();
+          return;
+        }
+        const prev = ptrs.get(e.pointerId);
+        const cur = { x: e.clientX, y: e.clientY };
+        ptrs.set(e.pointerId, cur);
+
+        if (ptrs.size === 1) {
+          const dx = cur.x - prev.x, dy = cur.y - prev.y;
+          if (Math.hypot(dx, dy) > 2) moved = true;
+          st.cx -= dx / lastBounds.pxPerUnit;
+          st.cy += dy / lastBounds.pxPerUnit;
+          st.probeX = lastBounds.xMin + (e.clientX - rect.left) / lastBounds.pxPerUnit;
+          draw();
+        } else if (ptrs.size === 2) {
+          moved = true;
+          const [p1, p2] = [...ptrs.values()];
+          const dist = Math.hypot(p1.x - p2.x, p1.y - p2.y);
+          if (lastPinch > 0 && dist > 0) {
+            st.xSpan = Math.max(1.5, Math.min(200, st.xSpan * (lastPinch / dist)));
+            draw();
+          }
+          lastPinch = dist;
+        }
+      });
+
+      const endPtr = (e) => {
+        if (!moved && ptrs.has(e.pointerId)) {
+          const rect = cv.getBoundingClientRect();
+          st.probeX = lastBounds.xMin + (e.clientX - rect.left) / lastBounds.pxPerUnit;
+          draw();
+        }
+        ptrs.delete(e.pointerId);
+        lastPinch = 0;
+      };
+      cv.addEventListener('pointerup', endPtr);
+      cv.addEventListener('pointercancel', endPtr);
+      cv.addEventListener('pointerleave', () => { if (ptrs.size === 0) { st.probeX = null; draw(); } });
+
+      cv.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const factor = e.deltaY > 0 ? 1.12 : 0.89;
+        st.xSpan = Math.max(1.5, Math.min(200, st.xSpan * factor));
+        draw();
+      }, { passive: false });
+
+      function recompileInputs() {
+        st.fComp = compileExpr($('inF').value);
+        st.gComp = compileExpr($('inG').value);
+        $('inF').classList.toggle('err', Boolean(st.fComp.error));
+        $('errF').textContent = st.fComp.error || '';
+        $('inG').classList.toggle('err', Boolean(st.gComp.error));
+        $('errG').textContent = st.gComp.error || '';
+        draw();
+      }
+
+      $('inF').addEventListener('input', recompileInputs);
+      $('inG').addEventListener('input', recompileInputs);
+
+      bindSlider('sA', 'vA', (v) => fmt(v, 1), (v) => { st.a = v; draw(); });
+      $('chkRoots').addEventListener('change', (e) => { st.showRoots = e.target.checked; draw(); });
+      $('chkTan').addEventListener('change', (e) => { st.showTan = e.target.checked; draw(); });
+
+      $('zoomInBtn').addEventListener('click', () => { st.xSpan = Math.max(1.5, st.xSpan * 0.72); draw(); });
+      $('zoomOutBtn').addEventListener('click', () => { st.xSpan = Math.min(200, st.xSpan * 1.38); draw(); });
+
+      const toggleAnim = () => {
+        st.anim = !st.anim;
+        $('animBtn').textContent = st.anim ? 'Szünet' : 'a animáció';
+      };
+      const resetView = () => {
+        st.cx = 0; st.cy = 0; st.xSpan = 16; st.probeX = null;
+        st.anim = false; $('animBtn').textContent = 'a animáció';
+        draw();
+      };
+      $('animBtn').addEventListener('click', toggleAnim);
+      $('resetBtn').addEventListener('click', resetView);
+      bindShortcuts({ onPlay: toggleAnim, onReset: resetView });
+
+      const setPre = (id, fStr, gStr, aVal = 1) => {
+        ['prePoly', 'preInter', 'preRat', 'preWave'].forEach((k) => $(k).classList.toggle('active', k === id));
+        $('inF').value = fStr;
+        $('inG').value = gStr;
+        st.a = aVal;
+        $('sA').value = aVal;
+        $('vA').textContent = fmt(aVal, 1);
+        updateSliderFill($('sA'));
+        st.cx = 0; st.cy = 0; st.xSpan = 16;
+        recompileInputs();
+      };
+
+      $('prePoly').addEventListener('click', () => setPre('prePoly', 'x^3 - 3x', ''));
+      $('preInter').addEventListener('click', () => setPre('preInter', '0,5x^2 - 2', '0,5x + 1'));
+      $('preRat').addEventListener('click', () => setPre('preRat', '1 / (x - 1)', '0,5x'));
+      $('preWave').addEventListener('click', () => setPre('preWave', 'sin(a*x)', 'cos(x)', 2));
+
+      let lastTs = 0;
+      function tick(ts) {
+        if (st.anim) {
+          if (!lastTs) lastTs = ts;
+          const dt = Math.min(0.05, (ts - lastTs) / 1000);
+          st.a += st.animDir * dt * 1.6;
+          if (st.a >= 5) { st.a = 5; st.animDir = -1; }
+          else if (st.a <= -5) { st.a = -5; st.animDir = 1; }
+          $('sA').value = st.a.toFixed(1);
+          $('vA').textContent = fmt(st.a, 1);
+          updateSliderFill($('sA'));
+          draw();
+        }
+        lastTs = ts;
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+
+      window.addEventListener('resize', draw);
+      draw();
+    })();
+  </script>
+</body>
+</html>

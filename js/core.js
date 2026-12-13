@@ -99,6 +99,14 @@
   }
 
   function injectHeaderTools() {
+    if (!document.querySelector('link[rel~="icon"]')) {
+      const icon = document.createElement('link');
+      icon.rel = 'icon';
+      icon.type = 'image/svg+xml';
+      icon.href = document.body.classList.contains('home') ? 'assets/favicon.svg' : '../assets/favicon.svg';
+      document.head.appendChild(icon);
+    }
+
     const existingTheme = $('themeBtn');
     if (existingTheme) {
       existingTheme.textContent = document.documentElement.dataset.theme === 'dark' ? '☀' : '☾';
