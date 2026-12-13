@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Síkgeometria — Matematika</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Síkgeometria (Háromszög &amp; Thalesz)</h1>
+    <div class="toolbar">
+      <button type="button" id="preGen" class="active">Általános</button>
+      <button type="button" id="preRight">Derékszögű (3–4–5)</button>
+      <button type="button" id="preEqui">Szabályos</button>
+      <button type="button" id="preThales">Thalesz-tétel</button>
+      <button type="button" id="fsBtn">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv" style="touch-action:none"></canvas>
+        <div class="overlay-hint" id="hint">Húzd az A, B, C csúcsokat a vásznon!</div>
+      </div>
+      <div class="readouts">
+        <div class="stat"><span class="label">Oldalak (a, b, c)</span><strong id="oSides">—</strong></div>
+        <div class="stat"><span class="label">Szögek (α, β, γ)</span><strong id="oAngles">—</strong></div>
+        <div class="stat"><span class="label">Kerület (K)</span><strong id="oPerim">—</strong></div>
+        <div class="stat"><span class="label">Terület (T)</span><strong id="oArea">—</strong></div>
+        <div class="stat"><span class="label">R / r (köréírt / beírt)</span><strong id="oRadii">—</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div id="triToggles" class="part-toggles">
+        <label class="toggle-row"><input type="checkbox" id="tS" checked><span><span class="dot" style="background:#0072b2"></span>Súlypont (S)</span></label>
+        <label class="toggle-row"><input type="checkbox" id="tM" checked><span><span class="dot" style="background:#d55e00"></span>Magasságpont (M)</span></label>
+        <label class="toggle-row"><input type="checkbox" id="tO" checked><span><span class="dot" style="background:#009e73"></span>Köréírt kör (O)</span></label>
+        <label class="toggle-row"><input type="checkbox" id="tI"><span><span class="dot" style="background:#cc79a7"></span>Beírt kör (I)</span></label>
+        <label class="toggle-row"><input type="checkbox" id="tE" checked><span><span class="dot" style="background:#e69f00"></span>Euler-egyenes</span></label>
+      </div>
+
+      <div class="control" id="ctrlPhi" style="display:none">
+        <div class="control-head"><label for="sPhi">C csúcs szöge (φ)</label><span class="val" id="vPhi"></span></div>
+        <input type="range" id="sPhi" min="15" max="165" step="1" value="65">
+      </div>
+
+      <button type="button" id="resetBtn">Alaphelyzet</button>
+
+      <details>
+        <summary>Képletek</summary>
+        <div class="formulas">
+          <div><span class="c-blue">Súlypont</span>: S = (A + B + C) / 3</div>
+          <div><span class="c-green">Köréírt sugár</span>: R = (a · b · c) / (4 · T)</div>
+          <div><span class="c-purple">Beírt sugár</span>: r = T / s, ahol s = K / 2</div>
+          <div><span class="c-amber">Euler-egyenes</span>: O, S, M egy egyenesen (SM = 2·OS)</div>
+          <div><span class="c-orange">Thalesz-tétel</span>: az átmérőből látszó kerületi szög 90°</div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>R</strong> alaphelyzet · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    'use strict';
+
+    function dist(p, q) {
+      return Math.hypot(p.x - q.x, p.y - q.y);
+    }
+
+    function thalesPoint(center, radius, angleRad) {
+      return {
+        x: center.x + radius * Math.cos(angleRad),
+        y: center.y + radius * Math.sin(angleRad)
+      };
+    }
+
+    function analyzeTriangle(A, B, C) {
+      const a = dist(B, C);
+      const b = dist(A, C);
+      const c = dist(A, B);
+      const K = a + b + c;
+      const cross = (B.x - A.x) * (C.y - A.y) - (B.y - A.y) * (C.x - A.x);
+      const T = 0.5 * Math.abs(cross);
+      const S = { x: (A.x + B.x + C.x) / 3, y: (A.y + B.y + C.y) / 3 };
+
+      const clampCos = x => Math.max(-1, Math.min(1, x));
+      const radToDeg = 180 / Math.PI;
+      const alpha = a > 1e-9 && b > 1e-9 && c > 1e-9 ? Math.acos(clampCos((b * b + c * c - a * a) / (2 * b * c))) * radToDeg : NaN;
+      const beta = a > 1e-9 && b > 1e-9 && c > 1e-9 ? Math.acos(clampCos((a * a + c * c - b * b) / (2 * a * c))) * radToDeg : NaN;
+      const gamma = a > 1e-9 && b > 1e-9 && c > 1e-9 ? Math.acos(clampCos((a * a + b * b - c * c) / (2 * a * b))) * radToDeg : NaN;
+
+      if (T < 1e-4) {
+        return { degenerate: true, a, b, c, K, T, alpha, beta, gamma, S, O: null, M: null, I: null, R: Infinity, r: 0 };
+      }
+
+      // Circumcenter O
+      const d = 2 * (A.x * (B.y - C.y) + B.x * (C.y - A.y) + C.x * (A.y - B.y));
+      const a2 = A.x * A.x + A.y * A.y;
+      const b2 = B.x * B.x + B.y * B.y;
+      const c2 = C.x * C.x + C.y * C.y;
+      const O = {
+        x: (a2 * (B.y - C.y) + b2 * (C.y - A.y) + c2 * (A.y - B.y)) / d,
+        y: (a2 * (C.x - B.x) + b2 * (A.x - C.x) + c2 * (B.x - A.x)) / d
+      };
+      const R = (a * b * c) / (4 * T);
+
+      // Orthocenter M = A + B + C - 2*O
+      const M = {
+        x: A.x + B.x + C.x - 2 * O.x,
+        y: A.y + B.y + C.y - 2 * O.y
+      };
+
+      // Incenter I and inradius r
+      const I = {
+        x: (a * A.x + b * B.x + c * C.x) / K,
+        y: (a * A.y + b * B.y + c * C.y) / K
+      };
+      const r = (2 * T) / K;
+
+      return { degenerate: false, a, b, c, K, T, alpha, beta, gamma, S, O, M, I, R, r };
+    }
+
+    function selfTest() {
+      const eps = 1e-6;
+      // 3-4-5 right triangle with right angle at C: a=4, b=3, c=5
+      const r345 = analyzeTriangle({ x: 4, y: 0 }, { x: 0, y: 3 }, { x: 0, y: 0 });
+      console.assert(!r345.degenerate, '3-4-5 is non-degenerate');
+      console.assert(Math.abs(r345.T - 6) < eps, '3-4-5 area T = 6');
+      console.assert(Math.abs(r345.R - 2.5) < eps, '3-4-5 circumradius R = 2.5');
+      console.assert(Math.abs(r345.r - 1) < eps, '3-4-5 inradius r = 1');
+      console.assert(Math.abs(r345.gamma - 90) < eps, '3-4-5 gamma = 90 deg');
+
+      // Equilateral triangle side = 4: S === O === I === M
+      const h = 2 * Math.sqrt(3);
+      const eq = analyzeTriangle({ x: -2, y: -h / 3 }, { x: 2, y: -h / 3 }, { x: 0, y: (2 * h) / 3 });
+      console.assert(dist(eq.S, eq.O) < eps && dist(eq.S, eq.I) < eps && dist(eq.S, eq.M) < eps, 'Equilateral centers coincide');
+
+      // Thales angle = 90 deg at arbitrary circle angle
+      const R = 3.2;
+      const O = { x: 0, y: 0 };
+      const A = { x: -R, y: 0 };
+      const B = { x: R, y: 0 };
+      for (const ang of [0.35, 1.15, 2.4, -1.2]) {
+        const C = thalesPoint(O, R, ang);
+        const th = analyzeTriangle(A, B, C);
+        console.assert(Math.abs(th.gamma - 90) < eps, 'Thales angle equals 90 deg');
+      }
+    }
+    selfTest();
+    // --- DOM ---
+
+    const { $, fmt, setupCanvas, bindSlider, bindShortcuts } = Phys;
+    const cv = $('cv');
+
+    const THALES_R = 3.2;
+    const state = {
+      mode: 'triangle',
+      preset: 'preGen',
+      A: { x: -3.2, y: -1.8 },
+      B: { x: 3.4, y: -1.6 },
+      C: { x: -0.9, y: 2.5 },
+      phiDeg: 65,
+      drag: null
+    };
+    let view = { ox: 0, oy: 0, unit: 50 };
+
+    function setPresetButtons(activeId) {
+      state.preset = activeId;
+      for (const id of ['preGen', 'preRight', 'preEqui', 'preThales']) {
+        $(id).classList.toggle('active', id === activeId);
+      }
+    }
+
+    function applyPreset(id) {
+      setPresetButtons(id);
+      const isThales = id === 'preThales';
+      state.mode = isThales ? 'thales' : 'triangle';
+      $('triToggles').style.display = isThales ? 'none' : '';
+      $('ctrlPhi').style.display = isThales ? '' : 'none';
+      $('hint').textContent = isThales
+        ? 'Thalesz-tétel: húzd a C pontot a köríven — a γ szög mindig 90,0°!'
+        : 'Húzd az A, B, C csúcsokat a vásznon!';
+
+      if (id === 'preGen') {
+        state.A = { x: -3.2, y: -1.8 };
+        state.B = { x: 3.4, y: -1.6 };
+        state.C = { x: -0.9, y: 2.5 };
+      } else if (id === 'preRight') {
+        state.A = { x: 2.0, y: -1.5 };
+        state.B = { x: -2.0, y: 1.5 };
+        state.C = { x: -2.0, y: -1.5 };
+      } else if (id === 'preEqui') {
+        const s = 4.4;
+        const h = (s * Math.sqrt(3)) / 2;
+        state.A = { x: -s / 2, y: -h / 3 };
+        state.B = { x: s / 2, y: -h / 3 };
+        state.C = { x: 0, y: (2 * h) / 3 };
+      } else {
+        state.phiDeg = 65;
+        $('sPhi').value = 65;
+        $('vPhi').textContent = '65°';
+        syncThalesVertices();
+      }
+      render();
+    }
+
+    function syncThalesVertices() {
+      state.A = { x: -THALES_R, y: 0 };
+      state.B = { x: THALES_R, y: 0 };
+      state.C = thalesPoint({ x: 0, y: 0 }, THALES_R, (state.phiDeg * Math.PI) / 180);
+    }
+
+    $('preGen').addEventListener('click', () => applyPreset('preGen'));
+    $('preRight').addEventListener('click', () => applyPreset('preRight'));
+    $('preEqui').addEventListener('click', () => applyPreset('preEqui'));
+    $('preThales').addEventListener('click', () => applyPreset('preThales'));
+
+    for (const id of ['tS', 'tM', 'tO', 'tI', 'tE']) {
+      $(id).addEventListener('change', render);
+    }
+
+    bindSlider('sPhi', 'vPhi', v => Math.round(v) + '°', v => {
+      state.phiDeg = Math.round(v);
+      if (state.mode === 'thales') {
+        syncThalesVertices();
+        render();
+      }
+    });
+
+    const resetAll = () => applyPreset('preGen');
+    $('resetBtn').addEventListener('click', resetAll);
+    bindShortcuts({ onReset: resetAll });
+
+    function toPx(pt) {
+      return { x: view.ox + pt.x * view.unit, y: view.oy - pt.y * view.unit };
+    }
+    function toWorld(px, py) {
+      return { x: (px - view.ox) / view.unit, y: (view.oy - py) / view.unit };
+    }
+    function pointerPos(e) {
+      const rect = cv.getBoundingClientRect();
+      return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    }
+
+    cv.addEventListener('pointerdown', (e) => {
+      const p = pointerPos(e);
+      if (state.mode === 'thales') {
+        const cp = toPx(state.C);
+        if (Math.hypot(p.x - cp.x, p.y - cp.y) < 30 || Math.abs(Math.hypot(p.x - view.ox, p.y - view.oy) - THALES_R * view.unit) < 28) {
+          state.drag = 'C';
+          cv.setPointerCapture(e.pointerId);
+        }
+      } else {
+        for (const key of ['A', 'B', 'C']) {
+          const vp = toPx(state[key]);
+          if (Math.hypot(p.x - vp.x, p.y - vp.y) < 26) {
+            state.drag = key;
+            cv.setPointerCapture(e.pointerId);
+            break;
+          }
+        }
+      }
+    });
+
+    cv.addEventListener('pointermove', (e) => {
+      if (!state.drag) return;
+      const p = pointerPos(e);
+      const wPt = toWorld(p.x, p.y);
+      if (state.mode === 'thales') {
+        let deg = (Math.atan2(wPt.y, wPt.x) * 180) / Math.PI;
+        if (deg < 0) deg = Math.abs(wPt.x) < THALES_R ? (deg > -90 ? 15 : 165) : (wPt.x > 0 ? 15 : 165);
+        deg = Math.max(15, Math.min(165, Math.round(deg)));
+        state.phiDeg = deg;
+        $('sPhi').value = deg;
+        $('vPhi').textContent = deg + '°';
+        Phys.updateSliderFill($('sPhi'));
+        syncThalesVertices();
+      } else {
+        const maxX = Math.max(2, (view.w - 30) / (2 * view.unit));
+        const maxY = Math.max(2, (view.h - 30) / (2 * view.unit));
+        state[state.drag] = {
+          x: Math.max(-maxX, Math.min(maxX, wPt.x)),
+          y: Math.max(-maxY, Math.min(maxY, wPt.y))
+        };
+      }
+      render();
+    });
+
+    const endDrag = () => { state.drag = null; };
+    cv.addEventListener('pointerup', endDrag);
+    cv.addEventListener('pointercancel', endDrag);
+
+    function footOnLine(P, U, V) {
+      const dx = V.x - U.x, dy = V.y - U.y;
+      const l2 = dx * dx + dy * dy;
+      if (l2 < 1e-9) return { x: U.x, y: U.y };
+      const t = ((P.x - U.x) * dx + (P.y - U.y) * dy) / l2;
+      return { x: U.x + t * dx, y: U.y + t * dy };
+    }
+
+    function drawRightAngleSquare(ctx, pV, p1, p2, color) {
+      const v1x = p1.x - pV.x, v1y = p1.y - pV.y;
+      const v2x = p2.x - pV.x, v2y = p2.y - pV.y;
+      const l1 = Math.hypot(v1x, v1y), l2 = Math.hypot(v2x, v2y);
+      if (l1 < 10 || l2 < 10) return;
+      const sz = Math.min(16, l1 * 0.25, l2 * 0.25);
+      const u1x = (v1x / l1) * sz, u1y = (v1y / l1) * sz;
+      const u2x = (v2x / l2) * sz, u2y = (v2y / l2) * sz;
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.fillStyle = 'rgba(213, 94, 0, 0.14)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(pV.x, pV.y);
+      ctx.lineTo(pV.x + u1x, pV.y + u1y);
+      ctx.lineTo(pV.x + u1x + u2x, pV.y + u1y + u2y);
+      ctx.lineTo(pV.x + u2x, pV.y + u2y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawVertex(ctx, pt, label, color, draggable) {
+      const p = toPx(pt);
+      ctx.save();
+      ctx.fillStyle = color;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, draggable ? 8 : 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.font = 'bold 14px system-ui, sans-serif';
+      ctx.fillStyle = color;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(label, p.x, p.y - (draggable ? 11 : 8));
+      ctx.restore();
+    }
+
+    function render() {
+      const res = analyzeTriangle(state.A, state.B, state.C);
+
+      $('oSides').textContent = `${fmt(res.a, 2)}; ${fmt(res.b, 2)}; ${fmt(res.c, 2)}`;
+      $('oAngles').textContent = isFinite(res.alpha)
+        ? `${fmt(res.alpha, 1)}°; ${fmt(res.beta, 1)}°; ${fmt(res.gamma, 1)}°`
+        : '—';
+      $('oPerim').textContent = fmt(res.K, 2);
+      $('oArea').textContent = fmt(res.T, 2);
+      $('oRadii').textContent = !res.degenerate ? `${fmt(res.R, 2)} / ${fmt(res.r, 2)}` : '—';
+
+      const { ctx, w, h } = setupCanvas(cv);
+      ctx.clearRect(0, 0, w, h);
+
+      const unit = Math.max(24, Math.min(w / 10.5, h / 8.2));
+      view = { ox: w * 0.5, oy: h * (state.mode === 'thales' ? 0.64 : 0.52), unit, w, h };
+
+      const pA = toPx(state.A);
+      const pB = toPx(state.B);
+      const pC = toPx(state.C);
+
+      // Triangle fill
+      ctx.save();
+      ctx.fillStyle = 'rgba(0, 114, 178, 0.08)';
+      ctx.beginPath();
+      ctx.moveTo(pA.x, pA.y);
+      ctx.lineTo(pB.x, pB.y);
+      ctx.lineTo(pC.x, pC.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      if (state.mode === 'thales') {
+        const pO = toPx({ x: 0, y: 0 });
+        const radPx = THALES_R * unit;
+
+        // Circumcircle & diameter
+        ctx.save();
+        ctx.strokeStyle = '#009e73';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(pO.x, pO.y, radPx, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Radius OC
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(pO.x, pO.y);
+        ctx.lineTo(pC.x, pC.y);
+        ctx.stroke();
+        ctx.restore();
+
+        drawVertex(ctx, { x: 0, y: 0 }, 'O', '#009e73', false);
+        drawRightAngleSquare(ctx, pC, pA, pB, '#d55e00');
+
+        ctx.font = 'bold 13px ui-monospace, Consolas, monospace';
+        ctx.fillStyle = '#d55e00';
+        ctx.textAlign = 'center';
+        ctx.fillText('γ = 90,0°', pC.x, pC.y + 24);
+      } else if (!res.degenerate) {
+        const showS = $('tS').checked;
+        const showM = $('tM').checked;
+        const showO = $('tO').checked;
+        const showI = $('tI').checked;
+        const showE = $('tE').checked;
+
+        // Circumcircle (O)
+        if (showO && isFinite(res.R) && res.R * unit < 3000) {
+          const pO = toPx(res.O);
+          ctx.save();
+          ctx.strokeStyle = '#009e73';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(pO.x, pO.y, res.R * unit, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Incircle (I)
+        if (showI && res.r > 0) {
+          const pI = toPx(res.I);
+          ctx.save();
+          ctx.strokeStyle = '#cc79a7';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(pI.x, pI.y, res.r * unit, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Medians (S)
+        if (showS) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(0, 114, 178, 0.55)';
+          ctx.lineWidth = 1.3;
+          ctx.setLineDash([5, 4]);
+          for (const [V, P, Q] of [[state.A, state.B, state.C], [state.B, state.A, state.C], [state.C, state.A, state.B]]) {
+            const pv = toPx(V);
+            const pm = toPx({ x: (P.x + Q.x) / 2, y: (P.y + Q.y) / 2 });
+            ctx.beginPath(); ctx.moveTo(pv.x, pv.y); ctx.lineTo(pm.x, pm.y); ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // Altitudes (M)
+        if (showM) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(213, 94, 0, 0.55)';
+          ctx.lineWidth = 1.3;
+          ctx.setLineDash([5, 4]);
+          const pM = toPx(res.M);
+          for (const [V, P, Q] of [[state.A, state.B, state.C], [state.B, state.A, state.C], [state.C, state.A, state.B]]) {
+            const pv = toPx(V);
+            const pf = toPx(footOnLine(V, P, Q));
+            ctx.beginPath(); ctx.moveTo(pv.x, pv.y); ctx.lineTo(pf.x, pf.y); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(pv.x, pv.y); ctx.lineTo(pM.x, pM.y); ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // Euler line (O - S - M)
+        if (showE && dist(res.O, res.M) > 1e-3) {
+          const pO = toPx(res.O), pM = toPx(res.M);
+          const dx = pM.x - pO.x, dy = pM.y - pO.y;
+          const len = Math.hypot(dx, dy);
+          const ux = (dx / len) * Math.max(w, h), uy = (dy / len) * Math.max(w, h);
+          ctx.save();
+          ctx.strokeStyle = '#e69f00';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(pO.x - ux, pO.y - uy);
+          ctx.lineTo(pO.x + ux, pO.y + uy);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Right-angle square if any vertex is ~90 deg
+        if (Math.abs(res.alpha - 90) < 0.3) drawRightAngleSquare(ctx, pA, pB, pC, '#d55e00');
+        if (Math.abs(res.beta - 90) < 0.3) drawRightAngleSquare(ctx, pB, pA, pC, '#d55e00');
+        if (Math.abs(res.gamma - 90) < 0.3) drawRightAngleSquare(ctx, pC, pA, pB, '#d55e00');
+
+        if (showO) drawVertex(ctx, res.O, 'O', '#009e73', false);
+        if (showI) drawVertex(ctx, res.I, 'I', '#cc79a7', false);
+        if (showM) drawVertex(ctx, res.M, 'M', '#d55e00', false);
+        if (showS) drawVertex(ctx, res.S, 'S', '#0072b2', false);
+      }
+
+      // Triangle edges
+      ctx.save();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(pA.x, pA.y);
+      ctx.lineTo(pB.x, pB.y);
+      ctx.lineTo(pC.x, pC.y);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+
+      // Side labels a, b, c
+      ctx.font = 'bold 13px system-ui, sans-serif';
+      ctx.fillStyle = '#334155';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('a', (pB.x + pC.x) / 2 + 10, (pB.y + pC.y) / 2 - 8);
+      ctx.fillText('b', (pA.x + pC.x) / 2 - 10, (pA.y + pC.y) / 2 - 8);
+      ctx.fillText('c', (pA.x + pB.x) / 2, (pA.y + pB.y) / 2 + 14);
+
+      const draggableAB = state.mode === 'triangle';
+      drawVertex(ctx, state.A, 'A', '#0072b2', draggableAB);
+      drawVertex(ctx, state.B, 'B', '#0072b2', draggableAB);
+      drawVertex(ctx, state.C, 'C', '#0072b2', true);
+    }
+
+    window.addEventListener('resize', render);
+    applyPreset('preGen');
+  </script>
+</body>
+</html>

@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Valószínűségszámítás — Matematika</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Valószínűségszámítás (Kocka &amp; Galton-deszka)</h1>
+    <div class="toolbar">
+      <button type="button" id="mDice" class="active">Kockadobás</button>
+      <button type="button" id="mGalton">Galton-deszka</button>
+      <button type="button" id="fsBtn">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv"></canvas>
+        <div class="overlay-hint" id="hint">Kék oszlop: mért relatív gyakoriság · Narancs görbe: elméleti eloszlás</div>
+      </div>
+      <div class="readouts">
+        <div class="stat"><span class="label">Kísérletek (N)</span><strong id="oN">0</strong></div>
+        <div class="stat"><span class="label">Mért átlag (x̄)</span><strong id="oEmpMean" class="c-blue">—</strong></div>
+        <div class="stat"><span class="label">Várható érték E(X)</span><strong id="oTheoMean" class="c-orange">—</strong></div>
+        <div class="stat"><span class="label">Szórás (σ)</span><strong id="oSd">—</strong></div>
+        <div class="stat"><span class="label">Max eltérés (%)</span><strong id="oDiff">—</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="row">
+        <button type="button" id="add1">+1</button>
+        <button type="button" id="add25">+25</button>
+        <button type="button" id="add500">+500</button>
+      </div>
+      <div class="actions">
+        <button type="button" id="playBtn" class="primary">Folyamatos</button>
+        <button type="button" id="resetBtn">Törlés</button>
+      </div>
+
+      <div class="control" id="ctrlK">
+        <div class="control-head"><label for="sK">Kockák száma (k)</label><span class="val" id="vK"></span></div>
+        <input type="range" id="sK" min="1" max="3" step="1" value="2">
+      </div>
+
+      <div class="control" id="ctrlN" style="display:none">
+        <div class="control-head"><label for="sN">Sorok száma (n)</label><span class="val" id="vN"></span></div>
+        <input type="range" id="sN" min="4" max="14" step="1" value="10">
+      </div>
+
+      <div class="control" id="ctrlP" style="display:none">
+        <div class="control-head"><label for="sP">Jobbra lépés esélye (p)</label><span class="val" id="vP"></span></div>
+        <input type="range" id="sP" min="0.2" max="0.8" step="0.05" value="0.5">
+      </div>
+
+      <details>
+        <summary>Képletek</summary>
+        <div class="formulas">
+          <div><span class="c-blue">Relatív gyakoriság</span>: f<sub>i</sub> = k<sub>i</sub> / N</div>
+          <div><span class="c-orange">Binomiális PMF</span>: P(X = j) = C(n, j) · p<sup>j</sup> · (1 − p)<sup>n−j</sup></div>
+          <div><span class="c-green">Várható érték</span>: E(X) = n · p (Galton), ill. 3,5 · k (kocka)</div>
+          <div><span class="c-purple">Szórás</span>: σ = √(n · p · (1 − p)), ill. √(k · 35 / 12)</div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>Szóköz</strong> folyamatos · <strong>R</strong> törlés · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    'use strict';
+
+    function binomialPMF(n, p) {
+      let row = [1];
+      for (let r = 0; r < n; r++) {
+        const next = new Array(row.length + 1).fill(0);
+        for (let i = 0; i < row.length; i++) {
+          next[i] += row[i] * (1 - p);
+          next[i + 1] += row[i] * p;
+        }
+        row = next;
+      }
+      return { min: 0, max: n, probs: row };
+    }
+
+    function diceSumPMF(k) {
+      let dist = [1];
+      for (let d = 0; d < k; d++) {
+        const next = new Array(dist.length + 5).fill(0);
+        for (let i = 0; i < dist.length; i++) {
+          for (let face = 0; face < 6; face++) {
+            next[i + face] += dist[i] / 6;
+          }
+        }
+        dist = next;
+      }
+      return { min: k, max: 6 * k, probs: dist };
+    }
+
+    function distributionStats(minVal, probs) {
+      let mean = 0;
+      for (let i = 0; i < probs.length; i++) mean += (minVal + i) * probs[i];
+      let variance = 0;
+      for (let i = 0; i < probs.length; i++) {
+        const dx = (minVal + i) - mean;
+        variance += dx * dx * probs[i];
+      }
+      return { mean, variance, sd: Math.sqrt(variance) };
+    }
+
+    function empiricalStats(counts, minVal, theoProbs) {
+      let total = 0;
+      let sum = 0;
+      for (let i = 0; i < counts.length; i++) {
+        total += counts[i];
+        sum += counts[i] * (minVal + i);
+      }
+      if (total === 0) return { total: 0, mean: NaN, maxDiffPct: NaN };
+      const mean = sum / total;
+      let maxDiff = 0;
+      for (let i = 0; i < counts.length; i++) {
+        const diff = Math.abs(counts[i] / total - theoProbs[i]);
+        if (diff > maxDiff) maxDiff = diff;
+      }
+      return { total, mean, maxDiffPct: maxDiff * 100 };
+    }
+
+    function selfTest() {
+      const eps = 1e-10;
+      for (const [n, p] of [[10, 0.5], [14, 0.35], [4, 0.8]]) {
+        const b = binomialPMF(n, p);
+        const sum = b.probs.reduce((a, c) => a + c, 0);
+        const st = distributionStats(b.min, b.probs);
+        console.assert(Math.abs(sum - 1) < eps, 'Binomial PMF sums to 1');
+        console.assert(Math.abs(st.mean - n * p) < eps, 'Binomial mean equals n*p');
+        console.assert(Math.abs(st.variance - n * p * (1 - p)) < eps, 'Binomial variance equals n*p*(1-p)');
+      }
+
+      const d2 = diceSumPMF(2);
+      const expected = [1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1].map(x => x / 36);
+      console.assert(d2.min === 2 && d2.max === 12 && d2.probs.length === 11, '2-dice range 2..12');
+      for (let i = 0; i < expected.length; i++) {
+        console.assert(Math.abs(d2.probs[i] - expected[i]) < eps, '2-dice PMF index ' + i);
+      }
+    }
+    selfTest();
+    // --- DOM ---
+
+    const { $, fmt, setupCanvas, bindSlider, bindShortcuts } = Phys;
+    const cv = $('cv');
+
+    const state = {
+      mode: 'dice',
+      k: 2,
+      n: 10,
+      p: 0.5,
+      counts: [],
+      running: false,
+      balls: [],
+      lastTime: 0,
+      carry: 0,
+      rafId: 0
+    };
+
+    function ensureTick() {
+      if (!state.rafId) {
+        state.lastTime = 0;
+        state.rafId = requestAnimationFrame(tick);
+      }
+    }
+
+    function currentDist() {
+      return state.mode === 'dice' ? diceSumPMF(state.k) : binomialPMF(state.n, state.p);
+    }
+
+    function resetCounts() {
+      const dist = currentDist();
+      state.counts = new Array(dist.probs.length).fill(0);
+      state.balls = [];
+      render();
+    }
+
+    function setMode(m) {
+      state.mode = m;
+      const isGalton = m === 'galton';
+      $('mDice').classList.toggle('active', !isGalton);
+      $('mGalton').classList.toggle('active', isGalton);
+      $('ctrlK').style.display = isGalton ? 'none' : '';
+      $('ctrlN').style.display = isGalton ? '' : 'none';
+      $('ctrlP').style.display = isGalton ? '' : 'none';
+      $('hint').textContent = isGalton
+        ? 'Galton-deszka: minden szegnél p eséllyel jobbra, 1−p eséllyel balra pattan'
+        : 'Kék oszlop: mért relatív gyakoriság · Narancs görbe: elméleti eloszlás';
+      resetCounts();
+    }
+
+    function sampleTrial(spawnBall, delay = 0) {
+      if (state.mode === 'dice') {
+        let sum = 0;
+        for (let i = 0; i < state.k; i++) sum += 1 + Math.floor(Math.random() * 6);
+        state.counts[sum - state.k]++;
+      } else {
+        const steps = new Array(state.n);
+        let right = 0;
+        for (let r = 0; r < state.n; r++) {
+          const goRight = Math.random() < state.p ? 1 : 0;
+          steps[r] = goRight;
+          right += goRight;
+        }
+        state.counts[right]++;
+        if (spawnBall && state.balls.length < 28) {
+          state.balls.push({ steps, progress: -delay });
+        }
+      }
+    }
+
+    function addTrials(count) {
+      const visualCap = count === 1 ? 1 : (count <= 25 ? 10 : 14);
+      for (let i = 0; i < count; i++) {
+        sampleTrial(i < visualCap, i * 0.045);
+      }
+      render();
+      if (state.balls.length > 0) ensureTick();
+    }
+
+    function togglePlay() {
+      state.running = !state.running;
+      $('playBtn').textContent = state.running ? 'Szünet' : 'Folyamatos';
+      $('playBtn').classList.toggle('active', state.running);
+      if (state.running) ensureTick();
+    }
+
+    bindSlider('sK', 'vK', v => String(Math.round(v)), v => {
+      state.k = Math.round(v);
+      resetCounts();
+    });
+    bindSlider('sN', 'vN', v => String(Math.round(v)), v => {
+      state.n = Math.round(v);
+      resetCounts();
+    });
+    bindSlider('sP', 'vP', v => fmt(v, 2), v => {
+      state.p = v;
+      resetCounts();
+    });
+
+    $('mDice').addEventListener('click', () => setMode('dice'));
+    $('mGalton').addEventListener('click', () => setMode('galton'));
+    $('add1').addEventListener('click', () => addTrials(1));
+    $('add25').addEventListener('click', () => addTrials(25));
+    $('add500').addEventListener('click', () => addTrials(500));
+    $('playBtn').addEventListener('click', togglePlay);
+    $('resetBtn').addEventListener('click', resetCounts);
+
+    bindShortcuts({ onPlay: togglePlay, onReset: resetCounts });
+
+    function tick(ts) {
+      state.rafId = 0;
+      if (!state.lastTime) state.lastTime = ts;
+      const dt = Math.min(0.05, (ts - state.lastTime) / 1000);
+      state.lastTime = ts;
+
+      if (state.running) {
+        const rate = state.mode === 'galton' ? 28 : 90;
+        state.carry += dt * rate;
+        const nAdd = Math.floor(state.carry);
+        state.carry -= nAdd;
+        for (let i = 0; i < nAdd; i++) sampleTrial(i === 0, 0);
+      }
+
+      if (state.balls.length > 0) {
+        const speed = 1.35;
+        for (const b of state.balls) b.progress += dt * speed;
+        state.balls = state.balls.filter(b => b.progress < 1);
+      }
+
+      render();
+      if (state.running || state.balls.length > 0) state.rafId = requestAnimationFrame(tick);
+      else state.lastTime = 0;
+    }
+
+    function render() {
+      const dist = currentDist();
+      const theo = distributionStats(dist.min, dist.probs);
+      const emp = empiricalStats(state.counts, dist.min, dist.probs);
+
+      $('oN').textContent = String(emp.total);
+      $('oEmpMean').textContent = emp.total > 0 ? fmt(emp.mean, 2) : '—';
+      $('oTheoMean').textContent = fmt(theo.mean, 2);
+      $('oSd').textContent = fmt(theo.sd, 2);
+      $('oDiff').textContent = emp.total > 0 ? fmt(emp.maxDiffPct, 1) + ' %' : '—';
+
+      const { ctx, w, h } = setupCanvas(cv);
+      ctx.clearRect(0, 0, w, h);
+
+      const isGalton = state.mode === 'galton';
+      const padL = 52;
+      const padR = 24;
+      const padB = 42;
+      const boardTop = 36;
+      const histTop = isGalton ? Math.max(155, Math.round(h * 0.45)) : 46;
+      const histBottom = h - padB;
+      const plotW = Math.max(120, w - padL - padR);
+      const plotH = Math.max(80, histBottom - histTop);
+      const bins = dist.probs.length;
+      const binW = plotW / bins;
+
+      // Draw Galton peg-board in top region
+      if (isGalton) {
+        const n = state.n;
+        const boardBottom = histTop - 20;
+        const boardH = Math.max(70, boardBottom - boardTop);
+        const rowDy = boardH / (n + 0.6);
+        const centerX = padL + plotW / 2;
+
+        // Funnel cue at top
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(centerX - 16, boardTop - 16);
+        ctx.lineTo(centerX - 5, boardTop - 4);
+        ctx.moveTo(centerX + 16, boardTop - 16);
+        ctx.lineTo(centerX + 5, boardTop - 4);
+        ctx.stroke();
+
+        // Pegs aligned with bin centers (bin j is at centerX + (j - n/2) * binW)
+        ctx.fillStyle = '#334155';
+        const pegR = Math.max(2.2, Math.min(4.2, binW * 0.14));
+        for (let r = 0; r < n; r++) {
+          const y = boardTop + r * rowDy;
+          for (let c = 0; c <= r; c++) {
+            const x = centerX + (c - r / 2) * binW;
+            ctx.beginPath();
+            ctx.arc(x, y, pegR, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Animated falling balls
+        const ballR = Math.max(3.5, Math.min(6, binW * 0.22));
+        for (const b of state.balls) {
+          if (b.progress < 0) continue;
+          const u = b.progress * n;
+          const row = Math.min(n - 1, Math.floor(u));
+          const frac = u - row;
+          let pos = 0;
+          for (let i = 0; i < row; i++) pos += b.steps[i] ? 0.5 : -0.5;
+          const dir = b.steps[row] ? 0.5 : -0.5;
+          const x = centerX + (pos + dir * frac) * binW;
+          const bounce = Math.sin(frac * Math.PI) * Math.min(8, rowDy * 0.35);
+          const y = boardTop + (row + frac) * rowDy - bounce;
+
+          ctx.fillStyle = '#009e73';
+          ctx.beginPath();
+          ctx.arc(x, y, ballR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Compute Y-axis scale
+      let maxVal = 0;
+      for (let i = 0; i < bins; i++) {
+        if (dist.probs[i] > maxVal) maxVal = dist.probs[i];
+        if (emp.total > 0) {
+          const f = state.counts[i] / emp.total;
+          if (f > maxVal) maxVal = f;
+        }
+      }
+      const yMax = Math.max(0.16, maxVal * 1.18);
+
+      // Horizontal grid lines
+      const stepPct = yMax > 0.45 ? 10 : (yMax > 0.22 ? 5 : 2);
+      ctx.font = '12px ui-monospace, Consolas, monospace';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      for (let pct = 0; pct <= Math.floor(yMax * 100); pct += stepPct) {
+        const y = histBottom - (pct / 100 / yMax) * plotH;
+        ctx.strokeStyle = pct === 0 ? '#64748b' : 'rgba(148, 163, 184, 0.28)';
+        ctx.lineWidth = pct === 0 ? 1.5 : 1;
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(w - padR, y);
+        ctx.stroke();
+        ctx.fillStyle = '#64748b';
+        ctx.fillText(pct + '%', padL - 8, y);
+      }
+
+      // Empirical bars (#0072b2)
+      const gap = Math.max(2, Math.min(8, binW * 0.16));
+      for (let i = 0; i < bins; i++) {
+        const cx = padL + (i + 0.5) * binW;
+        if (emp.total > 0 && state.counts[i] > 0) {
+          const freq = state.counts[i] / emp.total;
+          const barH = (freq / yMax) * plotH;
+          const bx = padL + i * binW + gap / 2;
+          const bw = Math.max(2, binW - gap);
+          const by = histBottom - barH;
+          ctx.fillStyle = 'rgba(0, 114, 178, 0.78)';
+          ctx.fillRect(bx, by, bw, barH);
+          ctx.strokeStyle = '#0072b2';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(bx, by, bw, barH);
+        }
+
+        // X-axis bin label
+        ctx.fillStyle = '#475569';
+        ctx.font = binW < 24 ? '11px ui-monospace, Consolas, monospace' : '12px ui-monospace, Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText(String(dist.min + i), cx, histBottom + 8);
+      }
+
+      // Mean marker line (theoretical)
+      const meanX = padL + ((theo.mean - dist.min) + 0.5) * binW;
+      ctx.save();
+      ctx.strokeStyle = '#009e73';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.moveTo(meanX, histTop);
+      ctx.lineTo(meanX, histBottom);
+      ctx.stroke();
+      ctx.restore();
+
+      // Theoretical PMF curve & dots (#d55e00)
+      ctx.save();
+      ctx.strokeStyle = '#d55e00';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      for (let i = 0; i < bins; i++) {
+        const cx = padL + (i + 0.5) * binW;
+        const cy = histBottom - (dist.probs[i] / yMax) * plotH;
+        if (i === 0) ctx.moveTo(cx, cy);
+        else ctx.lineTo(cx, cy);
+      }
+      ctx.stroke();
+
+      ctx.fillStyle = '#d55e00';
+      const dotR = Math.max(3, Math.min(5, binW * 0.16));
+      for (let i = 0; i < bins; i++) {
+        const cx = padL + (i + 0.5) * binW;
+        const cy = histBottom - (dist.probs[i] / yMax) * plotH;
+        ctx.beginPath();
+        ctx.arc(cx, cy, dotR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    window.addEventListener('resize', render);
+    resetCounts();
+  </script>
+</body>
+</html>

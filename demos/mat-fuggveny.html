@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Függvénytranszformációk — Matematika</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Függvénytranszformációk</h1>
+    <div class="toolbar">
+      <button type="button" id="famQuad" class="active">Másodfokú</button>
+      <button type="button" id="famSin">Szinusz</button>
+      <button type="button" id="famExp">Exponenciális</button>
+      <button type="button" id="famAbs">Abszolútérték</button>
+      <button type="button" id="fsBtn">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv"></canvas>
+      </div>
+      <div class="readouts">
+        <div class="stat"><span class="label">Egyenlet</span><strong id="oEq" class="c-blue">—</strong></div>
+        <div class="stat"><span class="label">a</span><strong id="oA">—</strong></div>
+        <div class="stat"><span class="label">b</span><strong id="oB">—</strong></div>
+        <div class="stat"><span class="label">c</span><strong id="oC">—</strong></div>
+        <div class="stat"><span class="label">Kulcspont</span><strong id="oKey" class="c-orange">—</strong></div>
+        <div class="stat"><span class="label">y-tengelymetszet</span><strong id="oY0">—</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" id="guessBtn">Tippelj!</button>
+        <button type="button" id="randBtn">Új példa</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head"><label for="sA">Nyújtás / tükrözés (a)</label><span class="val" id="vA"></span></div>
+        <input type="range" id="sA" min="-3" max="3" step="0.25" value="1">
+      </div>
+      <div class="control">
+        <div class="control-head"><label for="sB">Vízszintes eltolás (b)</label><span class="val" id="vB"></span></div>
+        <input type="range" id="sB" min="-5" max="5" step="0.5" value="0">
+      </div>
+      <div class="control">
+        <div class="control-head"><label for="sC">Függőleges eltolás (c)</label><span class="val" id="vC"></span></div>
+        <input type="range" id="sC" min="-5" max="5" step="0.5" value="0">
+      </div>
+
+      <button type="button" id="resetBtn">Alaphelyzet</button>
+
+      <details>
+        <summary>Képletek</summary>
+        <div class="formulas">
+          <div class="c-blue">Általános alak: f(x) = a · g(x − b) + c</div>
+          <div class="c-orange">Kulcspont: (b; c) — exp.: (b; a + c)</div>
+          <div class="c-green">Zérushelyek: f(x) = 0 megoldásai</div>
+          <div class="c-purple">Alapfüggvény: a = 1, b = 0, c = 0</div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>R</strong> alaphelyzet · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    'use strict';
+
+    function evalFn(family, a, b, c, x) {
+      const u = x - b;
+      if (family === 'quad') return a * u * u + c;
+      if (family === 'sin') return a * Math.sin(u) + c;
+      if (family === 'exp') return a * Math.pow(2, u) + c;
+      if (family === 'abs') return a * Math.abs(u) + c;
+      return NaN;
+    }
+
+    function keyPoint(family, a, b, c) {
+      return { x: b, y: family === 'exp' ? a + c : c };
+    }
+
+    function realRoots(family, a, b, c, xMin, xMax) {
+      if (Math.abs(a) < 1e-12) return [];
+      const rhs = -c / a;
+      const roots = [];
+      if (family === 'quad') {
+        if (rhs < -1e-12) return [];
+        if (Math.abs(rhs) <= 1e-12) return [b];
+        const d = Math.sqrt(rhs);
+        roots.push(b - d, b + d);
+      } else if (family === 'abs') {
+        if (rhs < -1e-12) return [];
+        if (Math.abs(rhs) <= 1e-12) return [b];
+        roots.push(b - rhs, b + rhs);
+      } else if (family === 'exp') {
+        if (rhs <= 0) return [];
+        roots.push(b + Math.log2(rhs));
+      } else if (family === 'sin') {
+        if (Math.abs(rhs) > 1 + 1e-12) return [];
+        const clamped = Math.max(-1, Math.min(1, rhs));
+        const u0 = Math.asin(clamped);
+        const u1 = Math.PI - u0;
+        const twoPi = Math.PI * 2;
+        const kMin = Math.floor((xMin - b - twoPi) / twoPi);
+        const kMax = Math.ceil((xMax - b + twoPi) / twoPi);
+        for (let k = kMin; k <= kMax; k++) {
+          const r1 = b + u0 + k * twoPi;
+          const r2 = b + u1 + k * twoPi;
+          if (r1 >= xMin && r1 <= xMax) roots.push(r1);
+          if (r2 >= xMin && r2 <= xMax && Math.abs(r2 - r1) > 1e-9) roots.push(r2);
+        }
+      }
+      roots.sort((p, q) => p - q);
+      return roots.filter((r, i) => i === 0 || Math.abs(r - roots[i - 1]) > 1e-7);
+    }
+
+    function selfTest() {
+      const eps = 1e-9;
+      const kp = keyPoint('quad', 1, 2, -4);
+      console.assert(kp.x === 2 && kp.y === -4, 'Vertex of (x-2)^2 - 4 is (2, -4)');
+      const rQuad = realRoots('quad', 1, 2, -4, -10, 10);
+      console.assert(rQuad.length === 2 && Math.abs(rQuad[0] - 0) < eps && Math.abs(rQuad[1] - 4) < eps, 'Roots of (x-2)^2 - 4 are 0 and 4');
+      console.assert(Math.abs(evalFn('sin', 2, 0, 1, 0) - 1) < eps, '2*sin(0) + 1 = 1');
+      console.assert(Math.abs(evalFn('abs', 1, 1, -2, -3) - 2) < eps, '|-3 - 1| - 2 = 2');
+    }
+    selfTest();
+    // --- DOM ---
+
+    const { $, fmt, setupCanvas, bindSlider, updateSliderFill, bindShortcuts } = Phys;
+    const cv = $('cv');
+
+    const FAMILIES = {
+      quad: { btn: 'famQuad', label: 'Másodfokú' },
+      sin: { btn: 'famSin', label: 'Szinusz' },
+      exp: { btn: 'famExp', label: 'Exponenciális' },
+      abs: { btn: 'famAbs', label: 'Abszolútérték' }
+    };
+
+    const state = { family: 'quad', a: 1, b: 0, c: 0, guess: false };
+
+    function fmtNum(n) {
+      const rounded = Math.round(n * 100) / 100;
+      if (Math.abs(rounded) < 1e-9) return '0';
+      return Number.isInteger(rounded) ? String(rounded) : fmt(rounded, 2).replace(/,?0+$/, '');
+    }
+
+    function formatEquation(family, a, b, c) {
+      const aStr = a === 1 ? '' : (a === -1 ? '−' : fmtNum(a) + '·');
+      const inner = b === 0 ? 'x' : (b > 0 ? `x − ${fmtNum(b)}` : `x + ${fmtNum(-b)}`);
+      let core;
+      if (family === 'quad') core = b === 0 ? 'x²' : `(${inner})²`;
+      else if (family === 'sin') core = `sin(${inner})`;
+      else if (family === 'exp') core = b === 0 ? '2^x' : `2^(${inner})`;
+      else core = `|${inner}|`;
+
+      if (Math.abs(a) < 1e-9) return `f(x) = ${fmtNum(c)}`;
+      const cStr = c === 0 ? '' : (c > 0 ? ` + ${fmtNum(c)}` : ` − ${fmtNum(-c)}`);
+      return `f(x) = ${aStr}${core}${cStr}`;
+    }
+
+    function setFamily(fam) {
+      state.family = fam;
+      Object.keys(FAMILIES).forEach(k => {
+        $(FAMILIES[k].btn).classList.toggle('active', k === fam);
+      });
+      render();
+    }
+
+    function syncControls() {
+      $('sA').value = state.a;
+      $('sB').value = state.b;
+      $('sC').value = state.c;
+      updateSliderFill($('sA'));
+      updateSliderFill($('sB'));
+      updateSliderFill($('sC'));
+      $('vA').textContent = state.guess ? '?' : fmtNum(state.a);
+      $('vB').textContent = state.guess ? '?' : fmtNum(state.b);
+      $('vC').textContent = state.guess ? '?' : fmtNum(state.c);
+      $('guessBtn').classList.toggle('guess-on', state.guess);
+      $('guessBtn').textContent = state.guess ? 'Felfedés' : 'Tippelj!';
+    }
+
+    bindSlider('sA', 'vA', v => state.guess ? '?' : fmtNum(v), v => { state.a = v; render(); });
+    bindSlider('sB', 'vB', v => state.guess ? '?' : fmtNum(v), v => { state.b = v; render(); });
+    bindSlider('sC', 'vC', v => state.guess ? '?' : fmtNum(v), v => { state.c = v; render(); });
+
+    Object.keys(FAMILIES).forEach(k => {
+      $(FAMILIES[k].btn).addEventListener('click', () => setFamily(k));
+    });
+
+    $('guessBtn').addEventListener('click', () => {
+      state.guess = !state.guess;
+      syncControls();
+      render();
+    });
+
+    $('randBtn').addEventListener('click', () => {
+      const aChoices = [-2, -1.5, -1, -0.5, 0.5, 1, 1.5, 2];
+      state.a = aChoices[Math.floor(Math.random() * aChoices.length)];
+      state.b = (Math.floor(Math.random() * 13) - 6) * 0.5;
+      state.c = (Math.floor(Math.random() * 13) - 6) * 0.5;
+      state.guess = true;
+      syncControls();
+      render();
+    });
+
+    function resetAll() {
+      state.a = 1;
+      state.b = 0;
+      state.c = 0;
+      state.guess = false;
+      syncControls();
+      render();
+    }
+    $('resetBtn').addEventListener('click', resetAll);
+    bindShortcuts({ onReset: resetAll });
+
+    function drawCurve(ctx, fn, xMin, xMax, toX, toY, w, h, color, width, dashed) {
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.lineJoin = 'round';
+      if (dashed) ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      const steps = Math.max(240, Math.round(w));
+      let penDown = false;
+      for (let i = 0; i <= steps; i++) {
+        const x = xMin + (xMax - xMin) * (i / steps);
+        const y = fn(x);
+        const px = toX(x);
+        const py = toY(y);
+        if (!isFinite(py) || py < -h || py > 2 * h) {
+          penDown = false;
+          continue;
+        }
+        if (!penDown) {
+          ctx.moveTo(px, py);
+          penDown = true;
+        } else {
+          ctx.lineTo(px, py);
+        }
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function render() {
+      const kp = keyPoint(state.family, state.a, state.b, state.c);
+      const y0 = evalFn(state.family, state.a, state.b, state.c, 0);
+
+      if (state.guess) {
+        $('oEq').textContent = 'f(x) = ?';
+        $('oA').textContent = '?';
+        $('oB').textContent = '?';
+        $('oC').textContent = '?';
+        $('oKey').textContent = '(?; ?)';
+      } else {
+        $('oEq').textContent = formatEquation(state.family, state.a, state.b, state.c);
+        $('oA').textContent = fmtNum(state.a);
+        $('oB').textContent = fmtNum(state.b);
+        $('oC').textContent = fmtNum(state.c);
+        $('oKey').textContent = `(${fmtNum(kp.x)}; ${fmtNum(kp.y)})`;
+      }
+      $('oY0').textContent = isFinite(y0) ? `(0; ${fmtNum(y0)})` : '—';
+      syncControls();
+
+      const { ctx, w, h } = setupCanvas(cv);
+      ctx.clearRect(0, 0, w, h);
+
+      const scale = Math.min(w / 18, h / 13);
+      const ox = w * 0.5;
+      const oy = h * 0.52;
+      const toX = x => ox + x * scale;
+      const toY = y => oy - y * scale;
+      const xMin = -ox / scale - 0.5;
+      const xMax = (w - ox) / scale + 0.5;
+      const yMin = -(h - oy) / scale - 0.5;
+      const yMax = oy / scale + 0.5;
+
+      // Subtle grid lines
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
+      ctx.lineWidth = 1;
+      for (let gx = Math.ceil(xMin); gx <= Math.floor(xMax); gx++) {
+        const px = toX(gx);
+        ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, h); ctx.stroke();
+      }
+      for (let gy = Math.ceil(yMin); gy <= Math.floor(yMax); gy++) {
+        const py = toY(gy);
+        ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(w, py); ctx.stroke();
+      }
+
+      // Coordinate axes
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(0, oy); ctx.lineTo(w, oy);
+      ctx.moveTo(ox, 0); ctx.lineTo(ox, h);
+      ctx.stroke();
+
+      // Axis ticks & labels
+      ctx.fillStyle = '#64748b';
+      ctx.font = '12px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      for (let gx = Math.ceil(xMin); gx <= Math.floor(xMax); gx++) {
+        if (gx === 0) continue;
+        const px = toX(gx);
+        ctx.beginPath(); ctx.moveTo(px, oy - 4); ctx.lineTo(px, oy + 4); ctx.stroke();
+        if (scale >= 22 || gx % 2 === 0) ctx.fillText(String(gx), px, oy + 16);
+      }
+      ctx.textAlign = 'right';
+      for (let gy = Math.ceil(yMin); gy <= Math.floor(yMax); gy++) {
+        if (gy === 0) continue;
+        const py = toY(gy);
+        ctx.beginPath(); ctx.moveTo(ox - 4, py); ctx.lineTo(ox + 4, py); ctx.stroke();
+        if (scale >= 22 || gy % 2 === 0) ctx.fillText(String(gy), ox - 8, py + 4);
+      }
+      ctx.fillText('0', ox - 7, oy + 15);
+
+      // Dashed gray parent curve (a=1, b=0, c=0)
+      drawCurve(ctx, x => evalFn(state.family, 1, 0, 0, x), xMin, xMax, toX, toY, w, h, '#94a3b8', 2, true);
+
+      // Bold blue transformed curve
+      drawCurve(ctx, x => evalFn(state.family, state.a, state.b, state.c, x), xMin, xMax, toX, toY, w, h, '#0072b2', 3, false);
+
+      // Real x-intercepts in #009e73
+      const roots = realRoots(state.family, state.a, state.b, state.c, xMin, xMax);
+      ctx.fillStyle = '#009e73';
+      ctx.font = 'bold 12px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      roots.forEach(rx => {
+        const px = toX(rx);
+        if (px < 8 || px > w - 8) return;
+        ctx.beginPath(); ctx.arc(px, oy, 5.5, 0, Math.PI * 2); ctx.fill();
+        if (!state.guess) ctx.fillText(fmtNum(rx), px, oy - 10);
+      });
+
+      // Key point in #d55e00
+      const kpx = toX(kp.x);
+      const kpy = toY(kp.y);
+      if (kpx >= -20 && kpx <= w + 20 && kpy >= -20 && kpy <= h + 20) {
+        ctx.fillStyle = '#d55e00';
+        ctx.beginPath(); ctx.arc(kpx, kpy, 6.5, 0, Math.PI * 2); ctx.fill();
+        ctx.font = 'bold 13px system-ui, sans-serif';
+        ctx.textAlign = 'left';
+        const kpLabel = state.guess ? '(?; ?)' : `(${fmtNum(kp.x)}; ${fmtNum(kp.y)})`;
+        ctx.fillText(kpLabel, kpx + 10, kpy - 8);
+      }
+    }
+
+    syncControls();
+    window.addEventListener('resize', render);
+    render();
+  </script>
+</body>
+</html>

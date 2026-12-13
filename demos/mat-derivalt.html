@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Derivált és érintő — Matematika</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Derivált és érintő</h1>
+    <div class="toolbar">
+      <button type="button" id="fnSq" class="active">x²</button>
+      <button type="button" id="fnCubic">x³ − 3x</button>
+      <button type="button" id="fnSin">sin(x)</button>
+      <button type="button" id="fnExp">e^(0,5x)</button>
+      <button type="button" id="fsBtn">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv" style="touch-action:none"></canvas>
+        <div class="overlay-hint">Húzd a görbén az x₀ pontot!</div>
+      </div>
+      <div class="readouts">
+        <div class="stat"><span class="label">x₀</span><strong id="oX0">—</strong></div>
+        <div class="stat"><span class="label">f(x₀)</span><strong id="oFx0">—</strong></div>
+        <div class="stat"><span class="label">Szelő (Δy/Δx)</span><strong id="oSec" class="c-orange">—</strong></div>
+        <div class="stat"><span class="label">Derivált (f'(x₀))</span><strong id="oDer" class="c-blue">—</strong></div>
+        <div class="stat"><span class="label">Eltérés</span><strong id="oErr">—</strong></div>
+        <div class="stat"><span class="label">Érintő egyenlete</span><strong id="oTan" class="c-blue">—</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" id="animBtn" class="primary">h → 0 animáció</button>
+        <button type="button" id="resetBtn">Alaphelyzet</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head"><label for="sX0">Érintési pont (x₀)</label><span class="val" id="vX0"></span></div>
+        <input type="range" id="sX0" min="-3" max="3" step="0.05" value="1">
+      </div>
+      <div class="control">
+        <div class="control-head"><label for="sH">Lépésköz (h)</label><span class="val" id="vH"></span></div>
+        <input type="range" id="sH" min="0.01" max="2.0" step="0.01" value="1.0">
+      </div>
+
+      <details>
+        <summary>Képletek</summary>
+        <div class="formulas">
+          <div><span class="c-orange">Különbségi hányados</span>: (f(x₀ + h) − f(x₀)) / h</div>
+          <div><span class="c-blue">Derivált</span>: f'(x₀) = lim<sub>h→0</sub> (f(x₀ + h) − f(x₀)) / h</div>
+          <div><span class="c-blue">Érintő</span>: y = f'(x₀)·(x − x₀) + f(x₀)</div>
+          <div><span class="c-green">Deriváltfüggvény</span>: az alsó grafikon f'(x) értéke</div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>Szóköz</strong> h → 0 · <strong>R</strong> alaphelyzet · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    'use strict';
+
+    const FUNCS = {
+      sq: { btn: 'fnSq', f: x => x * x, df: x => 2 * x },
+      cubic: { btn: 'fnCubic', f: x => x * x * x - 3 * x, df: x => 3 * x * x - 3 },
+      sin: { btn: 'fnSin', f: x => Math.sin(x), df: x => Math.cos(x) },
+      exp: { btn: 'fnExp', f: x => Math.exp(0.5 * x), df: x => 0.5 * Math.exp(0.5 * x) }
+    };
+
+    function solveDeriv(fnKey, x0, h) {
+      const fn = FUNCS[fnKey];
+      const y0 = fn.f(x0);
+      const y1 = fn.f(x0 + h);
+      const secant = (y1 - y0) / h;
+      const deriv = fn.df(x0);
+      const err = Math.abs(secant - deriv);
+      const bTan = y0 - deriv * x0;
+      return { y0, y1, secant, deriv, err, bTan };
+    }
+
+    function selfTest() {
+      const eps = 1e-4;
+      const dx = 1e-6;
+      const pts = [-2, -0.5, 0, 1, 2.2];
+      Object.keys(FUNCS).forEach(k => {
+        const { f, df } = FUNCS[k];
+        pts.forEach(x => {
+          const num = (f(x + dx) - f(x - dx)) / (2 * dx);
+          console.assert(Math.abs(df(x) - num) < eps, `Derivative mismatch for ${k} at x=${x}`);
+        });
+      });
+    }
+    selfTest();
+    // --- DOM ---
+
+    const { $, fmt, setupCanvas, bindSlider, updateSliderFill, bindShortcuts } = Phys;
+    const cv = $('cv');
+
+    const state = { fn: 'sq', x0: 1, h: 1.0, animating: false, dragging: false };
+    let view = { ox: 0, xScale: 60 };
+    let rafId = null;
+
+    function setFn(key) {
+      state.fn = key;
+      Object.keys(FUNCS).forEach(k => $(FUNCS[k].btn).classList.toggle('active', k === key));
+      render();
+    }
+
+    Object.keys(FUNCS).forEach(k => {
+      $(FUNCS[k].btn).addEventListener('click', () => setFn(k));
+    });
+
+    bindSlider('sX0', 'vX0', v => fmt(v, 2), v => { state.x0 = v; render(); });
+    bindSlider('sH', 'vH', v => fmt(v, 2), v => { state.h = v; render(); });
+
+    function stopAnim() {
+      state.animating = false;
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = null;
+      $('animBtn').textContent = 'h → 0 animáció';
+    }
+
+    function startAnim() {
+      if (state.animating) { stopAnim(); return; }
+      state.animating = true;
+      $('animBtn').textContent = 'Megállítás';
+      const startH = 1.5;
+      const endH = 0.01;
+      const duration = 2000;
+      const t0 = performance.now();
+
+      const tick = (now) => {
+        if (!state.animating) return;
+        const p = Math.min(1, (now - t0) / duration);
+        state.h = Math.max(endH, startH + (endH - startH) * p);
+        $('sH').value = state.h;
+        $('vH').textContent = fmt(state.h, 2);
+        updateSliderFill($('sH'));
+        render();
+        if (p < 1) {
+          rafId = requestAnimationFrame(tick);
+        } else {
+          stopAnim();
+        }
+      };
+      rafId = requestAnimationFrame(tick);
+    }
+
+    function resetAll() {
+      stopAnim();
+      state.x0 = 1;
+      state.h = 1.0;
+      $('sX0').value = 1; $('vX0').textContent = fmt(1, 2); updateSliderFill($('sX0'));
+      $('sH').value = 1.0; $('vH').textContent = fmt(1.0, 2); updateSliderFill($('sH'));
+      render();
+    }
+
+    $('animBtn').addEventListener('click', startAnim);
+    $('resetBtn').addEventListener('click', resetAll);
+    bindShortcuts({ onPlay: startAnim, onReset: resetAll });
+
+    function updateX0FromPointer(e) {
+      const rect = cv.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const raw = (px - view.ox) / view.xScale;
+      const clamped = Math.max(-3, Math.min(3, Math.round(raw * 20) / 20));
+      state.x0 = clamped;
+      $('sX0').value = clamped;
+      $('vX0').textContent = fmt(clamped, 2);
+      updateSliderFill($('sX0'));
+      render();
+    }
+
+    cv.addEventListener('pointerdown', (e) => {
+      state.dragging = true;
+      cv.setPointerCapture(e.pointerId);
+      updateX0FromPointer(e);
+    });
+    cv.addEventListener('pointermove', (e) => {
+      if (!state.dragging) return;
+      updateX0FromPointer(e);
+    });
+    const endDrag = () => { state.dragging = false; };
+    cv.addEventListener('pointerup', endDrag);
+    cv.addEventListener('pointercancel', endDrag);
+
+    function drawPlotAxes(ctx, ox, oy, xScale, yScale, xMin, xMax, yTop, yBot, w) {
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(0, oy); ctx.lineTo(w, oy);
+      ctx.moveTo(ox, yTop); ctx.lineTo(ox, yBot);
+      ctx.stroke();
+
+      ctx.fillStyle = '#64748b';
+      ctx.font = '11px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      for (let gx = Math.ceil(xMin); gx <= Math.floor(xMax); gx++) {
+        if (gx === 0) continue;
+        const px = ox + gx * xScale;
+        ctx.beginPath(); ctx.moveTo(px, oy - 3); ctx.lineTo(px, oy + 3); ctx.stroke();
+        ctx.fillText(String(gx), px, oy + 14);
+      }
+    }
+
+    function drawFnCurve(ctx, fn, xMin, xMax, ox, oy, xScale, yScale, yTop, yBot, color, width) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, yTop, ox * 2 + 1000, yBot - yTop);
+      ctx.clip();
+
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      const steps = 260;
+      let started = false;
+      for (let i = 0; i <= steps; i++) {
+        const x = xMin + (xMax - xMin) * (i / steps);
+        const px = ox + x * xScale;
+        const py = oy - fn(x) * yScale;
+        if (!isFinite(py)) { started = false; continue; }
+        if (!started) { ctx.moveTo(px, py); started = true; }
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function render() {
+      const res = solveDeriv(state.fn, state.x0, state.h);
+      $('oX0').textContent = fmt(state.x0, 2);
+      $('oFx0').textContent = fmt(res.y0, 2);
+      $('oSec').textContent = fmt(res.secant, 3);
+      $('oDer').textContent = fmt(res.deriv, 3);
+      $('oErr').textContent = fmt(res.err, 3);
+      const sign = res.bTan >= 0 ? ' + ' : ' − ';
+      $('oTan').textContent = `y = ${fmt(res.deriv, 2)}x${sign}${fmt(Math.abs(res.bTan), 2)}`;
+
+      const { ctx, w, h } = setupCanvas(cv);
+      ctx.clearRect(0, 0, w, h);
+
+      const splitY = Math.round(h * 0.66);
+      const xRange = 8.4; // -4.2..4.2
+      const ox = w * 0.5;
+      const xScale = w / xRange;
+      view = { ox, xScale };
+      const xMin = -ox / xScale;
+      const xMax = (w - ox) / xScale;
+
+      // Top 2/3: f(x)
+      const topOy = splitY * 0.58;
+      const topYScale = Math.min(xScale * 0.65, splitY / 11);
+      drawPlotAxes(ctx, ox, topOy, xScale, topYScale, xMin, xMax, 0, splitY, w);
+      drawFnCurve(ctx, FUNCS[state.fn].f, xMin, xMax, ox, topOy, xScale, topYScale, 0, splitY, '#0f172a', 2.6);
+
+      const p0x = ox + state.x0 * xScale;
+      const p0y = topOy - res.y0 * topYScale;
+      const p1x = ox + (state.x0 + state.h) * xScale;
+      const p1y = topOy - res.y1 * topYScale;
+
+      // Bottom 1/3: f'(x)
+      const botH = h - splitY;
+      const botOy = splitY + botH * 0.52;
+      const botYScale = Math.min(xScale * 0.45, botH / 14);
+      drawPlotAxes(ctx, ox, botOy, xScale, botYScale, xMin, xMax, splitY, h, w);
+      drawFnCurve(ctx, FUNCS[state.fn].df, xMin, xMax, ox, botOy, xScale, botYScale, splitY, h, '#009e73', 2.4);
+
+      // Divider between top and bottom plots
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(0, splitY); ctx.lineTo(w, splitY); ctx.stroke();
+
+      // Shared vertical dashed guide at x0
+      ctx.save();
+      ctx.strokeStyle = 'rgba(0, 114, 178, 0.35)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(p0x, 0);
+      ctx.lineTo(p0x, h);
+      ctx.stroke();
+      ctx.restore();
+
+      // Top panel: secant triangle, secant line, tangent line (clipped to top 2/3)
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, w, splitY);
+      ctx.clip();
+
+      // Slope triangle (dx, dy) in #d55e00
+      ctx.strokeStyle = '#d55e00';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(p0x, p0y);
+      ctx.lineTo(p1x, p0y);
+      ctx.lineTo(p1x, p1y);
+      ctx.stroke();
+
+      // Orange dashed secant line
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.moveTo(0, topOy - (res.y0 + res.secant * (xMin - state.x0)) * topYScale);
+      ctx.lineTo(w, topOy - (res.y0 + res.secant * (xMax - state.x0)) * topYScale);
+      ctx.stroke();
+
+      // Bold blue tangent line (#0072b2)
+      ctx.setLineDash([]);
+      ctx.strokeStyle = '#0072b2';
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.moveTo(0, topOy - (res.y0 + res.deriv * (xMin - state.x0)) * topYScale);
+      ctx.lineTo(w, topOy - (res.y0 + res.deriv * (xMax - state.x0)) * topYScale);
+      ctx.stroke();
+
+      // Points on f(x)
+      ctx.fillStyle = '#d55e00';
+      ctx.beginPath(); ctx.arc(p1x, p1y, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#0072b2';
+      ctx.beginPath(); ctx.arc(p0x, p0y, 6, 0, Math.PI * 2); ctx.fill();
+
+      ctx.font = 'bold 12px system-ui, sans-serif';
+      ctx.fillStyle = '#d55e00';
+      ctx.textAlign = 'center';
+      if (Math.abs(p1x - p0x) > 22) ctx.fillText('Δx', (p0x + p1x) * 0.5, p0y + (p1y < p0y ? 14 : -6));
+      ctx.textAlign = 'left';
+      if (Math.abs(p1y - p0y) > 18) ctx.fillText('Δy', p1x + 6, (p0y + p1y) * 0.5 + 4);
+      ctx.restore();
+
+      // Top panel label
+      ctx.font = 'bold 13px system-ui, sans-serif';
+      ctx.fillStyle = '#0f172a';
+      ctx.textAlign = 'left';
+      ctx.fillText('f(x)', 12, 24);
+
+      // Bottom panel: live (x0, f'(x0)) dot & label
+      const dpy = botOy - res.deriv * botYScale;
+      if (dpy > splitY + 4 && dpy < h - 4) {
+        ctx.fillStyle = '#009e73';
+        ctx.beginPath(); ctx.arc(p0x, dpy, 5.5, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = '#009e73';
+      ctx.fillText("f'(x)", 12, splitY + 20);
+    }
+
+    window.addEventListener('resize', render);
+    render();
+  </script>
+</body>
+</html>

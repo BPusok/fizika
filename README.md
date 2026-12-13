@@ -1,14 +1,14 @@
 <div align="center">
 
-# ⚛️ Physics & Geometry
+# ⚛️ Physics, Math & Geometry
 
-### Don't just read physics — push it, drag it, test its limits.
+### Don't just read it — push it, drag it, test its limits.
 
-**30 interactive simulations · Grades 8–12 · 3D geometry · Virtual exam lab**
+**37 interactive simulations · Physics · Mathematics · 3D Geometry · Virtual exam lab**
 
 [![Try it live](https://img.shields.io/badge/▶_Try_it_live-fizikaszertar.hu-111111?style=for-the-badge)](https://fizikaszertar.hu/)
 &nbsp;
-![Demos](https://img.shields.io/badge/demos-30-0072b2?style=for-the-badge)
+![Demos](https://img.shields.io/badge/demos-37-0072b2?style=for-the-badge)
 ![Dependencies](https://img.shields.io/badge/dependencies-0-009e73?style=for-the-badge)
 ![Offline](https://img.shields.io/badge/offline-ready-d55e00?style=for-the-badge)
 
@@ -39,7 +39,7 @@
 
 ---
 
-## 📚 All 30 Interactive Demos
+## 📚 All 37 Interactive Demos
 
 ### Grade 8
 [Series & Parallel Circuits](https://fizikaszertar.hu/demos/8-aramkor.html) · [Optical Bench](https://fizikaszertar.hu/demos/8-optikai-pad.html) · [Moon Phases & Eclipses](https://fizikaszertar.hu/demos/8-holdfazisok.html)
@@ -55,6 +55,9 @@
 
 ### Grade 12 – Virtual Exam Lab
 [Measuring *g* with a Simple Pendulum](https://fizikaszertar.hu/demos/12-labor-fonalinga.html)
+
+### 📐 Mathematics
+[Function Transformations](https://fizikaszertar.hu/demos/mat-fuggveny.html) · [Unit Circle & Trigonometry](https://fizikaszertar.hu/demos/mat-egysegkor.html) · [Derivatives & Tangents](https://fizikaszertar.hu/demos/mat-derivalt.html) · [Integrals & Riemann Sums](https://fizikaszertar.hu/demos/mat-integral.html) · [Probability (Dice & Galton Board)](https://fizikaszertar.hu/demos/mat-valoszinuseg.html) · [Quadratic Equations & Discriminant](https://fizikaszertar.hu/demos/mat-masodfoku.html) · [Triangle & Thales's Theorem](https://fizikaszertar.hu/demos/mat-sikgeometria.html)
 
 ### 🧊 3D Geometry
 [Cone & Frustum](https://fizikaszertar.hu/demos/geo-kup.html) · [Cylinder](https://fizikaszertar.hu/demos/geo-henger.html) · [Pyramid & Frustum](https://fizikaszertar.hu/demos/geo-gula.html) · [Box & Cube](https://fizikaszertar.hu/demos/geo-hasab.html) · [Sphere & Spherical Cap](https://fizikaszertar.hu/demos/geo-gomb.html) · [Parallelepiped](https://fizikaszertar.hu/demos/geo-paralelepipedon.html)

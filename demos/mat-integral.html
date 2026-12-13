@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Integrál – Riemann-összeg — Matematika</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Integrál – Riemann-összeg</h1>
+    <div class="toolbar">
+      <button type="button" id="fnQuadUp" class="active">0,25x² + 0,5</button>
+      <button type="button" id="fnSin">sin(x) + 1,5</button>
+      <button type="button" id="fnQuadDown">4 − 0,25x²</button>
+      <button type="button" id="fnLin">0,5x + 1</button>
+      <button type="button" id="fsBtn">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv"></canvas>
+      </div>
+      <div class="readouts">
+        <div class="stat"><span class="label">n</span><strong id="oN">—</strong></div>
+        <div class="stat"><span class="label">Δx</span><strong id="oDx">—</strong></div>
+        <div class="stat"><span class="label">Közelítés Sₙ</span><strong id="oSn" class="c-blue">—</strong></div>
+        <div class="stat"><span class="label">Pontos integrál</span><strong id="oExact" class="c-green">—</strong></div>
+        <div class="stat"><span class="label">Hiba</span><strong id="oErr" class="c-orange">—</strong></div>
+        <div class="stat"><span class="label">Relatív hiba %</span><strong id="oRel">—</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" id="animBtn" class="primary">n növelése</button>
+        <button type="button" id="resetBtn">Alaphelyzet</button>
+      </div>
+
+      <div class="row">
+        <button type="button" id="mLeft" class="active">Bal oldali</button>
+        <button type="button" id="mMid">Középponti</button>
+        <button type="button" id="mRight">Jobb oldali</button>
+        <button type="button" id="mTrap">Trapéz</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head"><label for="sN">Osztások száma (n)</label><span class="val" id="vN"></span></div>
+        <input type="range" id="sN" min="2" max="80" step="1" value="8">
+      </div>
+      <div class="control">
+        <div class="control-head"><label for="sA">Alsó határ (a)</label><span class="val" id="vA"></span></div>
+        <input type="range" id="sA" min="-3" max="2" step="0.25" value="0">
+      </div>
+      <div class="control">
+        <div class="control-head"><label for="sB">Felső határ (b)</label><span class="val" id="vB"></span></div>
+        <input type="range" id="sB" min="-2" max="4" step="0.25" value="3">
+      </div>
+
+      <details>
+        <summary>Képletek</summary>
+        <div class="formulas">
+          <div><span class="c-blue">Riemann-összeg</span>: S<sub>n</sub> = Σ f(x<sub>i</sub>*) · Δx, Δx = (b − a) / n</div>
+          <div><span class="c-purple">Trapézszabály</span>: T<sub>n</sub> = Δx/2 · [f(a) + 2Σf(x<sub>i</sub>) + f(b)]</div>
+          <div><span class="c-green">Határozott integrál</span>: ∫<sub>a</sub><sup>b</sup> f(x) dx = F(b) − F(a)</div>
+          <div><span class="c-orange">Előjel</span>: kék ha f ≥ 0, narancs ha f &lt; 0</div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>Szóköz</strong> n növelése · <strong>R</strong> alaphelyzet · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    'use strict';
+
+    const INT_FUNCS = {
+      quadUp: { btn: 'fnQuadUp', f: x => 0.25 * x * x + 0.5, F: x => (x * x * x) / 12 + 0.5 * x },
+      sinShift: { btn: 'fnSin', f: x => Math.sin(x) + 1.5, F: x => -Math.cos(x) + 1.5 * x },
+      quadDown: { btn: 'fnQuadDown', f: x => 4 - 0.25 * x * x, F: x => 4 * x - (x * x * x) / 12 },
+      lin: { btn: 'fnLin', f: x => 0.5 * x + 1, F: x => 0.25 * x * x + x }
+    };
+
+    function exactIntegral(fnKey, a, b) {
+      const F = INT_FUNCS[fnKey].F;
+      return F(b) - F(a);
+    }
+
+    function riemannSum(fnKey, method, a, b, n) {
+      const f = INT_FUNCS[fnKey].f;
+      const dx = (b - a) / n;
+      let sum = 0;
+      for (let i = 0; i < n; i++) {
+        const xL = a + i * dx;
+        const xR = xL + dx;
+        if (method === 'left') sum += f(xL) * dx;
+        else if (method === 'right') sum += f(xR) * dx;
+        else if (method === 'mid') sum += f((xL + xR) * 0.5) * dx;
+        else sum += 0.5 * (f(xL) + f(xR)) * dx;
+      }
+      return { sum, dx };
+    }
+
+    function selfTest() {
+      const exact = exactIntegral('quadUp', 0, 4);
+      console.assert(Math.abs(exact - 22 / 3) < 1e-9, 'Exact integral of 0.25x^2 + 0.5 on [0,4] is 22/3');
+      const mid = riemannSum('quadUp', 'mid', 0, 4, 200).sum;
+      console.assert(Math.abs(mid - 22 / 3) < 1e-3, 'Midpoint sum n=200 within 1e-3');
+      const trapLin = riemannSum('lin', 'trap', -2, 3, 4).sum;
+      console.assert(Math.abs(trapLin - exactIntegral('lin', -2, 3)) < 1e-9, 'Trapezoid exact on linear');
+    }
+    selfTest();
+    // --- DOM ---
+
+    const { $, fmt, setupCanvas, bindSlider, updateSliderFill, bindShortcuts } = Phys;
+    const cv = $('cv');
+
+    const METHODS = { left: 'mLeft', mid: 'mMid', right: 'mRight', trap: 'mTrap' };
+    const state = { fn: 'quadUp', method: 'left', n: 8, a: 0, b: 3, animating: false };
+    let rafId = null;
+
+    function setFn(key) {
+      state.fn = key;
+      Object.keys(INT_FUNCS).forEach(k => $(INT_FUNCS[k].btn).classList.toggle('active', k === key));
+      render();
+    }
+    Object.keys(INT_FUNCS).forEach(k => $(INT_FUNCS[k].btn).addEventListener('click', () => setFn(k)));
+
+    function setMethod(m) {
+      state.method = m;
+      Object.keys(METHODS).forEach(k => $(METHODS[k]).classList.toggle('active', k === m));
+      render();
+    }
+    Object.keys(METHODS).forEach(k => $(METHODS[k]).addEventListener('click', () => setMethod(k)));
+
+    function syncBoundsUI() {
+      $('sA').value = state.a;
+      $('sB').value = state.b;
+      $('vA').textContent = fmt(state.a, 2);
+      $('vB').textContent = fmt(state.b, 2);
+      updateSliderFill($('sA'));
+      updateSliderFill($('sB'));
+    }
+
+    bindSlider('sN', 'vN', v => String(Math.round(v)), v => {
+      state.n = Math.round(v);
+      render();
+    });
+
+    bindSlider('sA', 'vA', v => fmt(v, 2), v => {
+      state.a = v;
+      if (state.b < state.a + 0.5) state.b = Math.min(4, state.a + 0.5);
+      syncBoundsUI();
+      render();
+    });
+
+    bindSlider('sB', 'vB', v => fmt(v, 2), v => {
+      state.b = v;
+      if (state.b < state.a + 0.5) state.a = Math.max(-3, state.b - 0.5);
+      syncBoundsUI();
+      render();
+    });
+
+    function stopAnim() {
+      state.animating = false;
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = null;
+      $('animBtn').textContent = 'n növelése';
+    }
+
+    function startAnim() {
+      if (state.animating) { stopAnim(); return; }
+      state.animating = true;
+      $('animBtn').textContent = 'Megállítás';
+      const nStart = 2;
+      const nEnd = 60;
+      const duration = 2200;
+      const t0 = performance.now();
+
+      const tick = (now) => {
+        if (!state.animating) return;
+        const p = Math.min(1, (now - t0) / duration);
+        state.n = Math.round(nStart + (nEnd - nStart) * p);
+        $('sN').value = state.n;
+        $('vN').textContent = String(state.n);
+        updateSliderFill($('sN'));
+        render();
+        if (p < 1) {
+          rafId = requestAnimationFrame(tick);
+        } else {
+          stopAnim();
+        }
+      };
+      rafId = requestAnimationFrame(tick);
+    }
+
+    function resetAll() {
+      stopAnim();
+      state.n = 8;
+      state.a = 0;
+      state.b = 3;
+      $('sN').value = 8; $('vN').textContent = '8'; updateSliderFill($('sN'));
+      syncBoundsUI();
+      render();
+    }
+
+    $('animBtn').addEventListener('click', startAnim);
+    $('resetBtn').addEventListener('click', resetAll);
+    bindShortcuts({ onPlay: startAnim, onReset: resetAll });
+
+    function render() {
+      const { sum, dx } = riemannSum(state.fn, state.method, state.a, state.b, state.n);
+      const exact = exactIntegral(state.fn, state.a, state.b);
+      const err = Math.abs(sum - exact);
+      const rel = Math.abs(exact) > 1e-9 ? (err / Math.abs(exact)) * 100 : 0;
+
+      $('oN').textContent = String(state.n);
+      $('oDx').textContent = fmt(dx, 3);
+      $('oSn').textContent = fmt(sum, 4);
+      $('oExact').textContent = fmt(exact, 4);
+      $('oErr').textContent = fmt(err, 4);
+      $('oRel').textContent = fmt(rel, 2) + '%';
+
+      const { ctx, w, h } = setupCanvas(cv);
+      ctx.clearRect(0, 0, w, h);
+
+      const xMin = -3.8;
+      const xMax = 4.6;
+      const yMin = -1.6;
+      const yMax = 5.2;
+      const padL = 36, padR = 20, padT = 20, padB = 28;
+      const plotW = Math.max(80, w - padL - padR);
+      const plotH = Math.max(80, h - padT - padB);
+      const toX = x => padL + ((x - xMin) / (xMax - xMin)) * plotW;
+      const toY = y => padT + ((yMax - y) / (yMax - yMin)) * plotH;
+      const oy = toY(0);
+      const ox = toX(0);
+
+      // Subtle grid
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
+      ctx.lineWidth = 1;
+      for (let gx = -3; gx <= 4; gx++) {
+        const px = toX(gx);
+        ctx.beginPath(); ctx.moveTo(px, padT); ctx.lineTo(px, h - padB); ctx.stroke();
+      }
+      for (let gy = -1; gy <= 5; gy++) {
+        const py = toY(gy);
+        ctx.beginPath(); ctx.moveTo(padL, py); ctx.lineTo(w - padR, py); ctx.stroke();
+      }
+
+      const f = INT_FUNCS[state.fn].f;
+
+      // Exact shaded area on [a, b]
+      ctx.save();
+      ctx.fillStyle = 'rgba(0, 158, 115, 0.14)';
+      ctx.beginPath();
+      ctx.moveTo(toX(state.a), oy);
+      const shadeSteps = 140;
+      for (let i = 0; i <= shadeSteps; i++) {
+        const x = state.a + (state.b - state.a) * (i / shadeSteps);
+        ctx.lineTo(toX(x), toY(f(x)));
+      }
+      ctx.lineTo(toX(state.b), oy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // Riemann rectangles or trapezoids
+      for (let i = 0; i < state.n; i++) {
+        const xL = state.a + i * dx;
+        const xR = xL + dx;
+        const pxL = toX(xL);
+        const pxR = toX(xR);
+
+        if (state.method === 'trap') {
+          const yL = f(xL);
+          const yR = f(xR);
+          const pos = (yL + yR) * 0.5 >= 0;
+          ctx.fillStyle = pos ? 'rgba(0, 114, 178, 0.26)' : 'rgba(213, 94, 0, 0.26)';
+          ctx.strokeStyle = pos ? '#0072b2' : '#d55e00';
+          ctx.lineWidth = state.n > 40 ? 0.9 : 1.5;
+          ctx.beginPath();
+          ctx.moveTo(pxL, oy);
+          ctx.lineTo(pxL, toY(yL));
+          ctx.lineTo(pxR, toY(yR));
+          ctx.lineTo(pxR, oy);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        } else {
+          const sampleX = state.method === 'left' ? xL : (state.method === 'right' ? xR : (xL + xR) * 0.5);
+          const val = f(sampleX);
+          const py = toY(val);
+          const pos = val >= 0;
+          ctx.fillStyle = pos ? 'rgba(0, 114, 178, 0.26)' : 'rgba(213, 94, 0, 0.26)';
+          ctx.strokeStyle = pos ? '#0072b2' : '#d55e00';
+          ctx.lineWidth = state.n > 40 ? 0.9 : 1.5;
+          const top = Math.min(oy, py);
+          const rectH = Math.abs(oy - py);
+          ctx.fillRect(pxL, top, pxR - pxL, rectH);
+          ctx.strokeRect(pxL, top, pxR - pxL, rectH);
+        }
+      }
+
+      // Coordinate axes
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(padL, oy); ctx.lineTo(w - padR, oy);
+      ctx.moveTo(ox, padT); ctx.lineTo(ox, h - padB);
+      ctx.stroke();
+
+      ctx.fillStyle = '#64748b';
+      ctx.font = '12px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      for (let gx = -3; gx <= 4; gx++) {
+        if (gx === 0) continue;
+        const px = toX(gx);
+        ctx.beginPath(); ctx.moveTo(px, oy - 4); ctx.lineTo(px, oy + 4); ctx.stroke();
+        ctx.fillText(String(gx), px, oy + 16);
+      }
+      ctx.textAlign = 'right';
+      for (let gy = -1; gy <= 5; gy++) {
+        if (gy === 0) continue;
+        const py = toY(gy);
+        ctx.beginPath(); ctx.moveTo(ox - 4, py); ctx.lineTo(ox + 4, py); ctx.stroke();
+        ctx.fillText(String(gy), ox - 8, py + 4);
+      }
+
+      // Function curve f(x)
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      const curveSteps = 260;
+      for (let i = 0; i <= curveSteps; i++) {
+        const x = xMin + (xMax - xMin) * (i / curveSteps);
+        const px = toX(x);
+        const py = toY(f(x));
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      // Boundary markers a and b
+      ctx.save();
+      ctx.strokeStyle = '#009e73';
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([5, 4]);
+      [state.a, state.b].forEach(xb => {
+        const px = toX(xb);
+        ctx.beginPath();
+        ctx.moveTo(px, oy);
+        ctx.lineTo(px, toY(f(xb)));
+        ctx.stroke();
+      });
+      ctx.restore();
+
+      ctx.fillStyle = '#009e73';
+      ctx.font = 'bold 13px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('a', toX(state.a), oy + 30);
+      ctx.fillText('b', toX(state.b), oy + 30);
+    }
+
+    syncBoundsUI();
+    window.addEventListener('resize', render);
+    render();
+  </script>
+</body>
+</html>

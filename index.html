@@ -4,14 +4,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Fizika és Geometria – Interaktív bemutatók</title>
+  <title>Fizika, Matematika és Geometria – Interaktív bemutatók</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
 
 <body class="home">
   <header>
     <div>
-      <h1>Fizika és Geometria</h1>
+      <h1>Fizika, Matematika és Geometria</h1>
       <p>Interaktív órai bemutatók témakörönként, telepítés és internet nélkül.</p>
     </div>
     <button type="button" class="fbtn" id="themeBtn" title="Világos / Sötét kivetítő mód">☾</button>
@@ -24,6 +24,7 @@
     <button type="button" class="fbtn" data-cat="em">Elektromosság</button>
     <button type="button" class="fbtn" data-cat="modern">Optika és modern</button>
     <button type="button" class="fbtn" data-cat="astro">Csillagászat</button>
+    <button type="button" class="fbtn" data-cat="math">Matematika</button>
     <button type="button" class="fbtn" data-cat="geo">Geometria</button>
     <span class="sep"></span>
     <button type="button" class="fbtn" id="emeltBtn">Emelt</button>
@@ -64,6 +65,14 @@
 
         { file: 'demos/8-holdfazisok.html', cat: 'astro', topic: 'Csillagászat', level: 'közép', title: 'Holdfázisok és fogyatkozások', desc: 'Nap–Föld–Hold felülnézet, látható fázisok, nap- és holdfogyatkozás.' },
         { file: 'demos/9-bolygopalya.html', cat: 'astro', topic: 'Égi mechanika', level: 'közép', title: 'Bolygópálya (Kepler)', desc: 'Kör-, ellipszis- és üstököspályák, Kepler II. egyenlő területek színezve.' },
+
+        { file: 'demos/mat-fuggveny.html', cat: 'math', topic: 'Analízis', level: 'közép', title: 'Függvénytranszformációk', desc: 'Eltolás, nyújtás, tükrözés alapfüggvényeken, zérushelyekkel és Tippelj! móddal.' },
+        { file: 'demos/mat-egysegkor.html', cat: 'math', topic: 'Trigonometria', level: 'közép', title: 'Egységkör és trigonometria', desc: 'Húzható szög az egységkörön, élő sin, cos és tan görbe kivetítéssel.' },
+        { file: 'demos/mat-derivalt.html', cat: 'math', topic: 'Analízis', level: 'emelt', title: 'Derivált és érintő', desc: 'Szelőből érintő (h → 0 animáció), változási sebesség és f\'(x) grafikon.' },
+        { file: 'demos/mat-integral.html', cat: 'math', topic: 'Analízis', level: 'emelt', title: 'Integrál – Riemann-összeg', desc: 'Terület közelítése téglalapokkal és trapézokkal, összeghatár és pontos érték.' },
+        { file: 'demos/mat-valoszinuseg.html', cat: 'math', topic: 'Valószínűség', level: 'közép', title: 'Valószínűségszámítás', desc: 'Kockadobás és Galton-deszka: nagy számok törvénye és binomiális eloszlás.' },
+        { file: 'demos/mat-masodfoku.html', cat: 'math', topic: 'Algebra', level: 'közép', title: 'Másodfokú egyenlet és D', desc: 'Parabola, diszkrimináns (D), valós gyökök, csúcspont és Viète-formulák.' },
+        { file: 'demos/mat-sikgeometria.html', cat: 'math', topic: 'Síkgeometria', level: 'közép', title: 'Háromszög és Thalesz-tétel', desc: 'Húzható csúcsok, nevezetes pontok (S, M, O, I), Euler-egyenes és Thalesz-kör.' },
 
         { file: 'demos/geo-kup.html', cat: 'geo', topic: 'Térgeometria', level: 'közép', title: 'Kúp és csonkakúp (3D)', desc: 'Érintőképernyős 3D forgatás, robbantott ábra, alkotó és 3D palástkiterítés.' },
         { file: 'demos/geo-henger.html', cat: 'geo', topic: 'Térgeometria', level: 'közép', title: 'Henger (3D)', desc: '3D palástkiterítés téglalappá, robbantott ábra és tengelymetszet-átló.' },
