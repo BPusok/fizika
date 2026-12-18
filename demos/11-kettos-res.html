@@ -229,10 +229,9 @@
       // Barrier with open slits
       ctx.fillStyle = '#0f172a';
       ctx.fillRect(barrierX - 3, padT, 6, plotH);
-      ctx.fillStyle = '#ffffff';
       const slitGap = state.N > 6 ? 4 : 6;
       for (const sy of slitYs) {
-        ctx.fillRect(barrierX - 4, sy - slitGap / 2, 8, slitGap);
+        ctx.clearRect(barrierX - 4, sy - slitGap / 2, 8, slitGap);
       }
 
       // Distance L arrow

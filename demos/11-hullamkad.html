@@ -233,6 +233,7 @@
         const data = imgData.data;
         const k = (2 * Math.PI) / st.lam;
         const isSlit = st.mode !== 'two';
+        const isDark = document.documentElement.dataset.theme === 'dark';
 
         for (let py = 0; py < BUF_H; py++) {
           const yMm = (py / (BUF_H - 1) - 0.5) * TANK_H;
@@ -254,10 +255,11 @@
               data[idx + 1] = Math.round(180 * (1 - mag) + 114 * mag);
               data[idx + 2] = Math.round(233 * (1 - mag) + 178 * mag);
             } else {
-              // Swiss ink trough
-              data[idx] = 17;
-              data[idx + 1] = 17;
-              data[idx + 2] = 17;
+              // Swiss ink trough (light gray in dark mode so troughs stay visible on #141417)
+              const v = isDark ? 228 : 17;
+              data[idx] = v;
+              data[idx + 1] = v;
+              data[idx + 2] = isDark ? 235 : 17;
             }
             data[idx + 3] = alpha;
           }

@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Fény és árnyék — Fizika</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Fény és árnyék</h1>
+    <div class="toolbar">
+      <button type="button" id="modeLamp" class="active">Zseblámpa és fal</button>
+      <button type="button" id="modeSun">Napszakok (Napóra)</button>
+      <button type="button" id="fsBtn" title="Teljes képernyő (F)">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv"></canvas>
+        <div class="overlay-hint" id="hint">Húzd a zseblámpát vagy a bábut az egérrel!</div>
+      </div>
+      <div class="readouts">
+        <div class="stat"><span class="label">Árnyék mérete</span><strong id="oShadow">130 cm</strong></div>
+        <div class="stat"><span class="label">Nagyítás</span><strong id="oMag">2,0×</strong></div>
+        <div class="stat"><span class="label">Fény útja</span><strong id="oPath">Egyenes vonalú</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" id="playBtn" class="primary">Mozgatás</button>
+        <button type="button" id="resetBtn">Újra</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="sLight"><span class="dot" style="background:var(--c-amber)"></span><span id="lLight">Zseblámpa magassága</span></label>
+          <span class="val" id="vLight">50%</span>
+        </div>
+        <input type="range" id="sLight" min="0" max="100" step="1" value="50">
+      </div>
+
+      <div class="control" id="distCtrl">
+        <div class="control-head">
+          <label for="sDist"><span class="dot" style="background:var(--c-blue)"></span>Tárgy távolsága a lámpától</label>
+          <span class="val" id="vDist">40%</span>
+        </div>
+        <input type="range" id="sDist" min="15" max="75" step="1" value="40">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="sObjH"><span class="dot" style="background:var(--c-green)"></span>Tárgy magassága</label>
+          <span class="val" id="vObjH">65 cm</span>
+        </div>
+        <input type="range" id="sObjH" min="30" max="110" step="1" value="65">
+      </div>
+
+      <details open>
+        <summary>👀 Mit figyelsz meg?</summary>
+        <div class="formulas">
+          <div>• A fény <span class="c-orange">egyenes vonalban</span> terjed: ahova nem jut el, ott <strong>árnyék</strong> lesz.</div>
+          <div>• Ha a tárgyat közelebb viszed a zseblámpához, az árnyék a falon <span class="c-blue">hatalmasra nő</span>!</div>
+          <div>• Félúton a lámpa és a fal között az árnyék pontosan <strong>kétszer akkora</strong>, mint a tárgy.</div>
+          <div>• <strong>Délben</strong> áll legmagasabban a Nap, ezért akkor a <strong>legrövidebb</strong> az árnyékunk.</div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>Szóköz</strong> mozgatás / szünet · <strong>R</strong> újra · <strong>S</strong> kép mentése · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      // --- Pure geometry ---
+      // Projects an upright obstacle at (objX, floorY - objH..floorY) onto a vertical screen at x = screenX
+      function computeShadow(lightX, lightY, objX, objH, screenX, floorY) {
+        const dx = Math.max(1e-6, objX - lightX);
+        const mag = (screenX - lightX) / dx;
+        const botY = lightY + (floorY - lightY) * mag;
+        const topY = lightY + ((floorY - objH) - lightY) * mag;
+        const shadowH = Math.abs(botY - topY);
+        return {
+          baseX: screenX,
+          baseY: botY,
+          topX: screenX,
+          topY,
+          shadowH,
+          mag
+        };
+      }
+
+      // Computes ground shadow offset and length for Sun position p in [0, 100] (0=morning, 50=noon, 100=evening)
+      function computeSunShadow(sunPct, objH) {
+        const u = Math.max(0, Math.min(100, sunPct)) / 100;
+        const altRad = (12 + Math.sin(u * Math.PI) * 66) * Math.PI / 180;
+        const len = objH / Math.tan(altRad);
+        const dir = u < 0.5 ? 1 : -1;
+        // Signed ground offset smoothly crosses zero at noon
+        const signedOffset = (0.5 - u) * 2 === 0 ? 0 : Math.cos(u * Math.PI) * len;
+        return { altDeg: altRad * 180 / Math.PI, length: len, dir, signedOffset };
+      }
+
+      function selfTest() {
+        const s = computeShadow(100, 260, 250, 50, 400, 300);
+        console.assert(Math.abs(s.mag - 2) < 1e-9, 'Halfway object must give 2x magnification');
+        console.assert(Math.abs(s.shadowH - 100) < 1e-9, 'Halfway object shadow must be 2 * objH');
+
+        const morning = computeSunShadow(10, 100);
+        const noon = computeSunShadow(50, 100);
+        const evening = computeSunShadow(90, 100);
+        console.assert(noon.length < morning.length && noon.length < evening.length,
+          'Noon sun must cast shortest shadow');
+      }
+      selfTest();
+
+      // --- DOM ---
+      const { $, fmt, setupCanvas, bindSlider, updateSliderFill, bindShortcuts } = window.Phys;
+      const cv = $('cv');
+
+      const st = {
+        mode: 'lamp',
+        light: 50,
+        dist: 40,
+        objH: 65,
+        running: false,
+        animDir: 1,
+        dragging: null
+      };
+
+      function getLampLayout(w, h) {
+        const floorY = h * 0.82;
+        const lightX = Math.max(58, w * 0.11);
+        const screenX = Math.min(w - 58, w * 0.84);
+        const minLY = h * 0.2;
+        const maxLY = floorY - 26;
+        const lightY = maxLY - (st.light / 100) * (maxLY - minLY);
+        const objX = lightX + ((st.dist - 0) / 100) * (screenX - lightX);
+        const objHPx = st.objH * Math.min(1.4, (h * 0.34) / 110);
+        return { floorY, lightX, lightY, screenX, objX, objHPx, minLY, maxLY };
+      }
+
+      function getSunLayout(w, h) {
+        const floorY = h * 0.8;
+        const cx = w * 0.5;
+        const arcR = Math.min(w * 0.4, h * 0.56);
+        const u = st.light / 100;
+        const ang = Math.PI - u * Math.PI;
+        const sunX = cx + Math.cos(ang) * arcR;
+        const sunY = floorY - Math.sin(ang) * arcR;
+        const objHPx = st.objH * Math.min(1.15, (h * 0.28) / 110);
+        return { floorY, cx, arcR, sunX, sunY, objHPx };
+      }
+
+      function drawLampScene(ctx, w, h) {
+        const L = getLampLayout(w, h);
+        const sh = computeShadow(L.lightX, L.lightY, L.objX, L.objHPx, L.screenX, L.floorY);
+
+        // Floor / table line
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(24, L.floorY); ctx.lineTo(L.screenX + 18, L.floorY); ctx.stroke();
+
+        // Warm light cone reaching the wall
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(L.lightX, 0, L.screenX - L.lightX, h);
+        ctx.clip();
+        const coneGrad = ctx.createLinearGradient(L.lightX, L.lightY, L.screenX, L.floorY);
+        coneGrad.addColorStop(0, 'rgba(230, 159, 0, 0.34)');
+        coneGrad.addColorStop(1, 'rgba(230, 159, 0, 0.08)');
+        ctx.fillStyle = coneGrad;
+        ctx.beginPath();
+        ctx.moveTo(L.lightX, L.lightY);
+        ctx.lineTo(L.screenX, Math.min(0, sh.topY) - 60);
+        ctx.lineTo(L.screenX, Math.max(L.floorY, sh.baseY) + 60);
+        ctx.closePath();
+        ctx.fill();
+
+        // Dark shadow wedge behind the object
+        ctx.fillStyle = 'rgba(17, 17, 17, 0.14)';
+        ctx.beginPath();
+        ctx.moveTo(L.objX, L.floorY - L.objHPx);
+        ctx.lineTo(L.screenX, sh.topY);
+        ctx.lineTo(L.screenX, sh.baseY);
+        ctx.lineTo(L.objX, L.floorY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        // Wall / screen on right
+        ctx.fillStyle = '#f5f5f5';
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 2.5;
+        ctx.fillRect(L.screenX, 26, 20, L.floorY - 26);
+        ctx.strokeRect(L.screenX, 26, 20, L.floorY - 26);
+
+        // Projected dark shadow on wall
+        const clampedTop = Math.max(26, Math.min(L.floorY, sh.topY));
+        const clampedBot = Math.max(26, Math.min(L.floorY, sh.baseY));
+        ctx.fillStyle = '#111111';
+        ctx.fillRect(L.screenX + 1, Math.min(clampedTop, clampedBot), 18, Math.max(2, Math.abs(clampedBot - clampedTop)));
+
+        // Straight dashed boundary rays
+        ctx.save();
+        ctx.strokeStyle = '#d55e00';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.moveTo(L.lightX, L.lightY);
+        ctx.lineTo(L.screenX, sh.topY);
+        ctx.moveTo(L.lightX, L.lightY);
+        ctx.lineTo(L.screenX, sh.baseY);
+        ctx.stroke();
+        ctx.restore();
+
+        // Object (friendly standing figure / peg)
+        ctx.save();
+        ctx.strokeStyle = '#009e73';
+        ctx.fillStyle = '#009e73';
+        ctx.lineWidth = 2;
+        const bw = 18;
+        ctx.beginPath();
+        ctx.roundRect(L.objX - bw / 2, L.floorY - L.objHPx, bw, L.objHPx, [8, 8, 2, 2]);
+        ctx.fill();
+        ctx.strokeStyle = '#111111';
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(L.objX, L.floorY - L.objHPx + 10, 6, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.restore();
+
+        // Flashlight icon at (lightX, lightY)
+        ctx.save();
+        const aim = Math.atan2((L.floorY - L.objHPx * 0.5) - L.lightY, L.objX - L.lightX);
+        ctx.translate(L.lightX, L.lightY);
+        ctx.rotate(aim);
+        ctx.fillStyle = '#333333';
+        ctx.beginPath(); ctx.roundRect(-24, -8, 26, 16, 4); ctx.fill();
+        ctx.fillStyle = '#e69f00';
+        ctx.beginPath(); ctx.moveTo(2, -10); ctx.lineTo(12, -13); ctx.lineTo(12, 13); ctx.lineTo(2, 10); ctx.closePath(); ctx.fill();
+        ctx.restore();
+
+        // Labels
+        ctx.fillStyle = '#111111';
+        ctx.font = '600 12px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Zseblámpa', L.lightX, L.floorY + 20);
+        ctx.fillText('Tárgy', L.objX, L.floorY + 20);
+        ctx.fillText('Fal', L.screenX + 10, L.floorY + 20);
+
+        // Readouts
+        const realShadowCm = st.objH * sh.mag;
+        $('oShadow').textContent = `${fmt(realShadowCm, 0)} cm`;
+        $('oMag').textContent = `${fmt(sh.mag, 1)}×`;
+        $('oPath').textContent = 'Egyenes vonalú';
+      }
+
+      function drawSunScene(ctx, w, h) {
+        const S = getSunLayout(w, h);
+        const sunData = computeSunShadow(st.light, st.objH);
+
+        // Dashed Sun arc path
+        ctx.save();
+        ctx.strokeStyle = '#d4d4d4';
+        ctx.setLineDash([6, 6]);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(S.cx, S.floorY, S.arcR, Math.PI, 0);
+        ctx.stroke();
+        ctx.restore();
+
+        // Horizon labels
+        ctx.fillStyle = '#525252';
+        ctx.font = '600 12px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Reggel', S.cx - S.arcR, S.floorY + 22);
+        ctx.fillText('Dél', S.cx, S.floorY - S.arcR - 14);
+        ctx.fillText('Este', S.cx + S.arcR, S.floorY + 22);
+
+        // Grass ground
+        ctx.fillStyle = 'rgba(0, 158, 115, 0.16)';
+        ctx.fillRect(20, S.floorY, w - 40, 26);
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(20, S.floorY); ctx.lineTo(w - 20, S.floorY); ctx.stroke();
+
+        // Shadow on ground directed away from the Sun
+        const rawTipOffset = sunData.signedOffset * (S.objHPx / Math.max(1, st.objH));
+        const tipX = Math.max(24, Math.min(w - 24, S.cx + rawTipOffset * 0.72));
+        const drawnLen = Math.abs(tipX - S.cx);
+
+        ctx.save();
+        ctx.fillStyle = 'rgba(17, 17, 17, 0.55)';
+        ctx.beginPath();
+        ctx.moveTo(S.cx - 5, S.floorY);
+        ctx.lineTo(S.cx + 5, S.floorY);
+        ctx.lineTo(tipX, S.floorY + 12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#111111';
+        ctx.fillRect(Math.min(S.cx, tipX), S.floorY - 3, Math.max(6, drawnLen), 8);
+        ctx.restore();
+
+        // Sun ray passing top of tree to tip of shadow
+        ctx.save();
+        ctx.strokeStyle = '#e69f00';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.moveTo(S.sunX, S.sunY);
+        ctx.lineTo(S.cx, S.floorY - S.objHPx);
+        ctx.lineTo(tipX, S.floorY);
+        ctx.stroke();
+        ctx.restore();
+
+        // Gnomon / pine tree at center
+        ctx.fillStyle = '#5c3a1e';
+        ctx.fillRect(S.cx - 6, S.floorY - S.objHPx * 0.25, 12, S.objHPx * 0.25);
+        ctx.fillStyle = '#009e73';
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(S.cx, S.floorY - S.objHPx);
+        ctx.lineTo(S.cx - 24, S.floorY - S.objHPx * 0.22);
+        ctx.lineTo(S.cx + 24, S.floorY - S.objHPx * 0.22);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+
+        // Glowing Sun
+        ctx.save();
+        ctx.fillStyle = 'rgba(230, 159, 0, 0.22)';
+        ctx.beginPath(); ctx.arc(S.sunX, S.sunY, 30, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#e69f00';
+        ctx.strokeStyle = '#d55e00';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(S.sunX, S.sunY, 18, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.restore();
+
+        // Distance label along shadow
+        const realM = (sunData.length / 100);
+        ctx.fillStyle = '#111111';
+        ctx.font = 'bold 12px ui-monospace, SFMono-Regular, Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(`Árnyék: ${fmt(realM, 2)} m`, (S.cx + tipX) * 0.5, S.floorY + 42);
+
+        $('oShadow').textContent = `${fmt(realM, 2)} m`;
+        $('oMag').textContent = `${fmt(sunData.length / st.objH, 1)}×`;
+        $('oPath').textContent = 'Egyenes vonalú';
+      }
+
+      function draw() {
+        const { ctx, w, h } = setupCanvas(cv);
+        ctx.clearRect(0, 0, w, h);
+        if (st.mode === 'lamp') drawLampScene(ctx, w, h);
+        else drawSunScene(ctx, w, h);
+      }
+
+      function setMode(mode) {
+        st.mode = mode;
+        $('modeLamp').classList.toggle('active', mode === 'lamp');
+        $('modeSun').classList.toggle('active', mode === 'sun');
+        $('distCtrl').style.display = mode === 'lamp' ? '' : 'none';
+        $('lLight').textContent = mode === 'lamp' ? 'Zseblámpa magassága' : 'Napszak';
+        $('hint').textContent = mode === 'lamp'
+          ? 'Húzd a zseblámpát vagy a bábut az egérrel!'
+          : 'Húzd végig a Napot az égen reggeltől estig!';
+        $('vLight').textContent = formatLight(st.light);
+        draw();
+      }
+
+      function formatLight(v) {
+        if (st.mode === 'lamp') return `${Math.round(v)}%`;
+        const h = 6 + (v / 100) * 12;
+        const hh = Math.floor(h);
+        const mm = Math.round((h - hh) * 60);
+        return `${hh}:${String(mm).padStart(2, '0')}`;
+      }
+
+      $('modeLamp').addEventListener('click', () => setMode('lamp'));
+      $('modeSun').addEventListener('click', () => setMode('sun'));
+
+      bindSlider('sLight', 'vLight', formatLight, (v) => { st.light = v; draw(); });
+      bindSlider('sDist', 'vDist', (v) => `${Math.round(v)}%`, (v) => { st.dist = v; draw(); });
+      bindSlider('sObjH', 'vObjH', (v) => `${Math.round(v)} cm`, (v) => { st.objH = v; draw(); });
+
+      // Pointer drag on flashlight / Sun / object
+      function canvasPt(e) {
+        const rect = cv.getBoundingClientRect();
+        return { x: e.clientX - rect.left, y: e.clientY - rect.top, w: rect.width, h: rect.height };
+      }
+
+      cv.addEventListener('pointerdown', (e) => {
+        const p = canvasPt(e);
+        if (st.mode === 'lamp') {
+          const L = getLampLayout(p.w, p.h);
+          const dLamp = Math.hypot(p.x - L.lightX, p.y - L.lightY);
+          const dObj = Math.abs(p.x - L.objX);
+          st.dragging = dLamp < 44 ? 'light' : (dObj < 36 ? 'obj' : null);
+        } else {
+          const S = getSunLayout(p.w, p.h);
+          if (Math.hypot(p.x - S.sunX, p.y - S.sunY) < 46) st.dragging = 'sun';
+        }
+        if (st.dragging) {
+          cv.setPointerCapture(e.pointerId);
+          st.running = false;
+          $('playBtn').textContent = 'Mozgatás';
+        }
+      });
+
+      cv.addEventListener('pointermove', (e) => {
+        if (!st.dragging) return;
+        const p = canvasPt(e);
+        if (st.dragging === 'light') {
+          const L = getLampLayout(p.w, p.h);
+          const pct = Math.max(0, Math.min(100, ((L.maxLY - p.y) / (L.maxLY - L.minLY)) * 100));
+          st.light = Math.round(pct);
+          $('sLight').value = st.light;
+          $('vLight').textContent = formatLight(st.light);
+          updateSliderFill($('sLight'));
+        } else if (st.dragging === 'obj') {
+          const L = getLampLayout(p.w, p.h);
+          const pct = Math.max(15, Math.min(75, ((p.x - L.lightX) / (L.screenX - L.lightX)) * 100));
+          st.dist = Math.round(pct);
+          $('sDist').value = st.dist;
+          $('vDist').textContent = `${st.dist}%`;
+          updateSliderFill($('sDist'));
+        } else if (st.dragging === 'sun') {
+          const S = getSunLayout(p.w, p.h);
+          const ang = Math.atan2(Math.max(0, S.floorY - p.y), p.x - S.cx);
+          const pct = Math.max(0, Math.min(100, ((Math.PI - ang) / Math.PI) * 100));
+          st.light = Math.round(pct);
+          $('sLight').value = st.light;
+          $('vLight').textContent = formatLight(st.light);
+          updateSliderFill($('sLight'));
+        }
+        draw();
+      });
+
+      const stopDrag = () => { st.dragging = null; };
+      cv.addEventListener('pointerup', stopDrag);
+      cv.addEventListener('pointercancel', stopDrag);
+
+      const togglePlay = () => {
+        st.running = !st.running;
+        $('playBtn').textContent = st.running ? 'Szünet' : 'Mozgatás';
+      };
+
+      const resetAll = () => {
+        st.running = false;
+        st.light = 50;
+        st.dist = 40;
+        st.objH = 65;
+        $('sLight').value = 50;
+        $('sDist').value = 40;
+        $('sObjH').value = 65;
+        $('vLight').textContent = formatLight(50);
+        $('vDist').textContent = '40%';
+        $('vObjH').textContent = '65 cm';
+        $('playBtn').textContent = 'Mozgatás';
+        updateSliderFill($('sLight'));
+        updateSliderFill($('sDist'));
+        updateSliderFill($('sObjH'));
+        draw();
+      };
+
+      $('playBtn').addEventListener('click', togglePlay);
+      $('resetBtn').addEventListener('click', resetAll);
+      bindShortcuts({ onPlay: togglePlay, onReset: resetAll });
+
+      let last = 0;
+      function tick(ts) {
+        if (!last) last = ts;
+        const dt = Math.min(0.05, (ts - last) / 1000);
+        last = ts;
+        if (st.running) {
+          if (st.mode === 'lamp') {
+            st.dist += st.animDir * dt * 24;
+            if (st.dist >= 75) { st.dist = 75; st.animDir = -1; }
+            if (st.dist <= 15) { st.dist = 15; st.animDir = 1; }
+            $('sDist').value = Math.round(st.dist);
+            $('vDist').textContent = `${Math.round(st.dist)}%`;
+            updateSliderFill($('sDist'));
+          } else {
+            st.light += st.animDir * dt * 22;
+            if (st.light >= 100) { st.light = 100; st.animDir = -1; }
+            if (st.light <= 0) { st.light = 0; st.animDir = 1; }
+            $('sLight').value = Math.round(st.light);
+            $('vLight').textContent = formatLight(st.light);
+            updateSliderFill($('sLight'));
+          }
+          draw();
+        }
+        requestAnimationFrame(tick);
+      }
+
+      window.addEventListener('resize', draw);
+      setMode('lamp');
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>

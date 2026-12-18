@@ -21,8 +21,8 @@
   <main>
     <section class="stage">
       <div class="canvas-wrap">
-        <canvas id="cv"></canvas>
-        <div class="overlay-hint">Kattints a kapcsolóra a nyitáshoz / záráshoz</div>
+        <canvas id="cv" tabindex="0"></canvas>
+        <div class="overlay-hint">Kapcsoló: kattints rá, használd a jelölőnégyzetet, vagy nyomd meg a K / Enter billentyűt</div>
       </div>
       <div class="readouts">
         <div class="stat"><span class="label">Eredő ellenállás (Rₑ)</span><strong id="oRe">—</strong></div>
@@ -72,7 +72,7 @@
       </details>
 
       <div class="shortcuts">
-        Billentyűk: <strong>Szóköz</strong> indít/szünet · <strong>R</strong> alaphelyzet · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+        Billentyűk: <strong>Szóköz</strong> indít/szünet · <strong>K</strong> kapcsoló · <strong>R</strong> alaphelyzet · <strong>S</strong> kép mentése · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
       </div>
     </aside>
   </main>
@@ -194,16 +194,25 @@
     $('resetBtn').addEventListener('click', resetAll);
     bindShortcuts({ onPlay: togglePlay, onReset: resetAll });
 
+    function toggleSwitch() {
+      state.closed = !state.closed;
+      $('chkClosed').checked = state.closed;
+      updateReadouts();
+    }
+
     cv.addEventListener('click', (e) => {
       const rect = cv.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
       const sb = state.switchBox;
-      if (Math.hypot(x - sb.x, y - sb.y) <= sb.r + 12) {
-        state.closed = !state.closed;
-        $('chkClosed').checked = state.closed;
-        updateReadouts();
-      }
+      if (Math.hypot(x - sb.x, y - sb.y) <= sb.r + 12) toggleSwitch();
+    });
+    cv.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === 'k' || e.key === 'K') { e.preventDefault(); toggleSwitch(); }
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
+      if (e.key === 'k' || e.key === 'K') toggleSwitch();
     });
 
     function drawWireDots(ctx, pts, phase, current, color) {
@@ -238,8 +247,7 @@
     function drawBattery(ctx, x, y, U) {
       // Top is +, bottom is -
       ctx.save();
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(x - 24, y - 16, 48, 32);
+      ctx.clearRect(x - 24, y - 16, 48, 32);
 
       // Long + plate
       ctx.strokeStyle = '#d55e00';
@@ -273,8 +281,7 @@
     function drawSwitch(ctx, x, y, closed) {
       state.switchBox = { x, y, r: 28 };
       ctx.save();
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(x - 26, y - 24, 52, 34);
+      ctx.clearRect(x - 26, y - 24, 52, 34);
 
       ctx.strokeStyle = '#0f172a';
       ctx.lineWidth = 3.5;

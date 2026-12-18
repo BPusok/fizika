@@ -183,11 +183,7 @@ body.presenter aside { display: none; }
 canvas.orbit { cursor: grab; touch-action: none; }
 canvas.orbit:active { cursor: grabbing; }
 
-/* shortcut: CSS canvas invert for dark mode, switch to canvas theme colors if exact spectral RGB is needed in dark mode */
-:root[data-theme="dark"] .canvas-wrap canvas:not([data-keep-dark]),
-:root[data-theme="dark"] #graphCanvas {
-  filter: invert(0.92) hue-rotate(180deg);
-}
+/* Dark mode canvas colors are remapped natively in js/core.js so spectral/Okabe-Ito hues stay true */
 .overlay-hint {
   position: absolute;
   top: 10px;
@@ -641,4 +637,275 @@ body.home .grid {
   body.home .filters .sep { display: none; }
   #search { width: 100%; min-width: 0; margin-left: 0; order: -1; }
   .fbtn { padding: 0.36rem 0.65rem; font-size: 0.84rem; }
+}
+
+/* ==========================================================================
+   Accessibility, Large Projector Font, Pedagogy Bar, Guided Mode,
+   Glossary Popovers, Share/QR Modal & Printable A4 Worksheet
+   ========================================================================== */
+:focus-visible { outline: 2px solid var(--c-blue); outline-offset: 2px; }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+:root[data-large-text="1"] body { font-size: 20px; }
+:root[data-large-text="1"] .stat strong { font-size: 1.38rem; }
+:root[data-large-text="1"] .stat span.label { font-size: 0.9rem; }
+:root[data-large-text="1"] .control-head,
+:root[data-large-text="1"] .toggle-row,
+:root[data-large-text="1"] .ped-panel { font-size: 1.02rem; }
+:root[data-large-text="1"] .control-head .val { font-size: 0.98rem; }
+
+.grade-select {
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  padding: 0.36rem 0.62rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--ink);
+  cursor: pointer;
+}
+.grade-badge {
+  background: var(--tab-active);
+  color: var(--ink);
+}
+
+/* Prediction masking blurs readouts until student commits to an answer */
+body.predict-mask .readouts .stat strong {
+  filter: blur(6px);
+  user-select: none;
+  transition: filter 0.2s;
+}
+
+/* Guided Beginner Mode inside sidebar */
+.guided-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+  padding-bottom: 0.45rem;
+  border-bottom: 1px solid var(--border);
+}
+.guided-bar button { font-size: 0.8rem; padding: 0.28rem 0.6rem; }
+.guided-hidden { display: none !important; }
+
+/* Universal Pedagogy Bar under readouts */
+.ped-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+}
+.ped-bar button {
+  font-size: 0.82rem;
+  padding: 0.3rem 0.68rem;
+  background: var(--panel-alt);
+  border-color: var(--border);
+}
+.ped-bar button.active {
+  background: var(--ink);
+  color: var(--bg);
+  border-color: var(--ink);
+}
+.ped-panel {
+  background: var(--panel-alt);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.78rem 0.95rem;
+  font-size: 0.9rem;
+  line-height: 1.48;
+}
+.ped-panel h3 {
+  margin: 0 0 0.42rem;
+  font-size: 0.95rem;
+  letter-spacing: -0.01em;
+}
+.ped-panel p { margin: 0 0 0.5rem; }
+.ped-options { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.45rem 0; }
+.ped-opt { text-align: left; }
+.ped-opt.ok { border-color: var(--c-green); background: rgba(0, 158, 115, 0.14); color: var(--ink); }
+.ped-opt.bad { border-color: var(--c-orange); background: rgba(213, 94, 0, 0.12); color: var(--ink); }
+.ped-explain {
+  margin-top: 0.45rem;
+  padding: 0.48rem 0.68rem;
+  border-left: 3px solid var(--c-blue);
+  background: var(--panel);
+  border-radius: 0 6px 6px 0;
+}
+.ped-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.65rem;
+}
+.ped-box {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.6rem 0.75rem;
+}
+.ped-box strong.myth { color: var(--c-orange); }
+.ped-box strong.truth { color: var(--c-green); }
+.challenge-list { display: flex; flex-direction: column; gap: 0.4rem; margin: 0; padding: 0; list-style: none; }
+.challenge-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.45rem 0.65rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+}
+.challenge-item.done { border-color: var(--c-green); background: rgba(0, 158, 115, 0.1); }
+.challenge-badge {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.challenge-item.done .challenge-badge { color: var(--c-green); }
+.teacher-qa { margin: 0.4rem 0 0.6rem; padding-left: 1.2rem; }
+.teacher-qa li { margin-bottom: 0.3rem; }
+
+/* Inline glossary "?" trigger & popover */
+.term-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  padding: 0;
+  margin-left: 4px;
+  border-radius: 50%;
+  font-size: 0.66rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  background: var(--panel);
+  vertical-align: middle;
+}
+.term-btn:hover { color: var(--ink); border-color: var(--border-strong); background: var(--panel-alt); }
+.glossary-pop {
+  position: fixed;
+  z-index: 900;
+  max-width: 300px;
+  padding: 0.65rem 0.8rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
+  font-size: 0.86rem;
+  line-height: 1.42;
+}
+.glossary-pop strong { display: block; margin-bottom: 0.2rem; }
+
+/* Share URL + Offline QR Modal */
+.share-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  background: rgba(17, 17, 17, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+.share-card {
+  width: min(440px, 100%);
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  padding: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+.share-card h2 { margin: 0; font-size: 1.1rem; }
+.share-url-row { display: flex; gap: 0.4rem; }
+.share-url-row input {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  padding: 0.38rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel-alt);
+  color: var(--ink);
+}
+.share-qr {
+  display: flex;
+  justify-content: center;
+  padding: 0.5rem;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+/* Printable A4 worksheet (hidden on screen) */
+.print-sheet { display: none; }
+@media print {
+  @page { size: A4 portrait; margin: 14mm; }
+  html, body { height: auto; background: #ffffff !important; color: #111111 !important; font-size: 11pt; }
+  body > header, body > main, .share-modal, .glossary-pop { display: none !important; }
+  .print-sheet {
+    display: block !important;
+    color: #111111;
+    font-family: system-ui, -apple-system, sans-serif;
+  }
+  .print-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    border-bottom: 2px solid #111111;
+    padding-bottom: 6pt;
+    margin-bottom: 10pt;
+  }
+  .print-head h1 { margin: 0; font-size: 16pt; }
+  .print-meta { font-size: 9.5pt; color: #444444; }
+  .print-student {
+    display: flex;
+    gap: 14pt;
+    font-size: 10pt;
+    margin-bottom: 10pt;
+  }
+  .print-student span { flex: 1; border-bottom: 1px solid #888888; padding-bottom: 2pt; }
+  .print-img {
+    width: 100%;
+    max-height: 85mm;
+    object-fit: contain;
+    border: 1px solid #cccccc;
+    border-radius: 4pt;
+    margin-bottom: 10pt;
+    background: #ffffff;
+  }
+  .print-section { margin-bottom: 10pt; }
+  .print-section h2 { font-size: 11.5pt; margin: 0 0 4pt; border-bottom: 1px solid #dddddd; padding-bottom: 2pt; }
+  .print-lines div { height: 18pt; border-bottom: 1px dotted #999999; }
+  .print-table { width: 100%; border-collapse: collapse; font-size: 9.5pt; margin-top: 4pt; }
+  .print-table th, .print-table td { border: 1px solid #888888; padding: 5pt 6pt; text-align: left; }
+  .print-table td { height: 18pt; }
 }

@@ -1,0 +1,573 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Periódusos rendszer és trendek — Kémia</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Periódusos rendszer és trendek</h1>
+    <div class="toolbar">
+      <button type="button" id="trGroup" class="active">Csoportok</button>
+      <button type="button" id="trRadius">Atomsugár</button>
+      <button type="button" id="trEn">Elektronegativitás</button>
+      <button type="button" id="trIe">Ionizációs energia</button>
+      <button type="button" id="fsBtn" title="Teljes képernyő (F)">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv"></canvas>
+      </div>
+      <div class="readouts">
+        <div class="stat"><span class="label">Elem</span><strong id="oElem">11 · Na</strong></div>
+        <div class="stat"><span class="label">Elektronhéjak</span><strong id="oShells">2, 8, 1</strong></div>
+        <div class="stat"><span class="label">Atomsugár</span><strong id="oRad">186 pm</strong></div>
+        <div class="stat"><span class="label">Elektronegativitás</span><strong id="oEn">0,93</strong></div>
+        <div class="stat"><span class="label">1. ionizációs energia</span><strong id="oIe">496 kJ/mol</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" id="playBtn" class="primary">Léptetés</button>
+        <button type="button" id="resetBtn">Újra</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="sZ"><span class="dot" style="background:var(--c-blue)"></span>Rendszám (Z)</label>
+          <span class="val" id="vZ">11 · Na</span>
+        </div>
+        <input type="range" id="sZ" min="1" max="36" step="1" value="11">
+      </div>
+
+      <details open>
+        <summary>Összefüggések</summary>
+        <div class="formulas">
+          <div>Perióduson belül (→): Z nő, <span class="c-blue">r csökken</span>, <span class="c-orange">EN nő</span>, <span class="c-green">Eᵢ nő</span></div>
+          <div>Főcsoporton belül (↓): új héj, <span class="c-blue">r nő</span>, <span class="c-orange">EN csökken</span>, <span class="c-green">Eᵢ csökken</span></div>
+          <div>Kivételes szerkezet: Cr [2,8,13,1], Cu [2,8,18,1]</div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>Szóköz</strong> léptetés/szünet · <strong>←↑↓→</strong> elemválasztás · <strong>R</strong> újra · <strong>S</strong> kép mentése · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      // --- Pure chemistry data & models (above // --- DOM --- for Node selfTest) ---
+      const ELEMENTS = [
+        { Z: 1, sym: 'H', name: 'Hidrogén', grp: 1, per: 1, cat: 'nonmetal', rPm: 37, en: 2.20, ieKj: 1312 },
+        { Z: 2, sym: 'He', name: 'Hélium', grp: 18, per: 1, cat: 'noble', rPm: 31, en: null, ieKj: 2372 },
+        { Z: 3, sym: 'Li', name: 'Lítium', grp: 1, per: 2, cat: 'alkali', rPm: 152, en: 0.98, ieKj: 520 },
+        { Z: 4, sym: 'Be', name: 'Berillium', grp: 2, per: 2, cat: 'alkearth', rPm: 112, en: 1.57, ieKj: 900 },
+        { Z: 5, sym: 'B', name: 'Bór', grp: 13, per: 2, cat: 'metalloid', rPm: 85, en: 2.04, ieKj: 801 },
+        { Z: 6, sym: 'C', name: 'Szén', grp: 14, per: 2, cat: 'nonmetal', rPm: 77, en: 2.55, ieKj: 1086 },
+        { Z: 7, sym: 'N', name: 'Nitrogén', grp: 15, per: 2, cat: 'nonmetal', rPm: 70, en: 3.04, ieKj: 1402 },
+        { Z: 8, sym: 'O', name: 'Oxigén', grp: 16, per: 2, cat: 'nonmetal', rPm: 66, en: 3.44, ieKj: 1314 },
+        { Z: 9, sym: 'F', name: 'Fluor', grp: 17, per: 2, cat: 'halogen', rPm: 64, en: 3.98, ieKj: 1681 },
+        { Z: 10, sym: 'Ne', name: 'Neon', grp: 18, per: 2, cat: 'noble', rPm: 58, en: null, ieKj: 2081 },
+        { Z: 11, sym: 'Na', name: 'Nátrium', grp: 1, per: 3, cat: 'alkali', rPm: 186, en: 0.93, ieKj: 496 },
+        { Z: 12, sym: 'Mg', name: 'Magnézium', grp: 2, per: 3, cat: 'alkearth', rPm: 160, en: 1.31, ieKj: 738 },
+        { Z: 13, sym: 'Al', name: 'Alumínium', grp: 13, per: 3, cat: 'post', rPm: 143, en: 1.61, ieKj: 578 },
+        { Z: 14, sym: 'Si', name: 'Szilícium', grp: 14, per: 3, cat: 'metalloid', rPm: 118, en: 1.90, ieKj: 787 },
+        { Z: 15, sym: 'P', name: 'Foszfor', grp: 15, per: 3, cat: 'nonmetal', rPm: 110, en: 2.19, ieKj: 1012 },
+        { Z: 16, sym: 'S', name: 'Kén', grp: 16, per: 3, cat: 'nonmetal', rPm: 103, en: 2.58, ieKj: 1000 },
+        { Z: 17, sym: 'Cl', name: 'Klór', grp: 17, per: 3, cat: 'halogen', rPm: 99, en: 3.16, ieKj: 1251 },
+        { Z: 18, sym: 'Ar', name: 'Argon', grp: 18, per: 3, cat: 'noble', rPm: 94, en: null, ieKj: 1521 },
+        { Z: 19, sym: 'K', name: 'Kálium', grp: 1, per: 4, cat: 'alkali', rPm: 227, en: 0.82, ieKj: 419 },
+        { Z: 20, sym: 'Ca', name: 'Kalcium', grp: 2, per: 4, cat: 'alkearth', rPm: 197, en: 1.00, ieKj: 590 },
+        { Z: 21, sym: 'Sc', name: 'Szkandium', grp: 3, per: 4, cat: 'trans', rPm: 162, en: 1.36, ieKj: 633 },
+        { Z: 22, sym: 'Ti', name: 'Titán', grp: 4, per: 4, cat: 'trans', rPm: 147, en: 1.54, ieKj: 659 },
+        { Z: 23, sym: 'V', name: 'Vanádium', grp: 5, per: 4, cat: 'trans', rPm: 134, en: 1.63, ieKj: 651 },
+        { Z: 24, sym: 'Cr', name: 'Króm', grp: 6, per: 4, cat: 'trans', rPm: 128, en: 1.66, ieKj: 653 },
+        { Z: 25, sym: 'Mn', name: 'Mangán', grp: 7, per: 4, cat: 'trans', rPm: 127, en: 1.55, ieKj: 717 },
+        { Z: 26, sym: 'Fe', name: 'Vas', grp: 8, per: 4, cat: 'trans', rPm: 126, en: 1.83, ieKj: 762 },
+        { Z: 27, sym: 'Co', name: 'Kobalt', grp: 9, per: 4, cat: 'trans', rPm: 125, en: 1.88, ieKj: 760 },
+        { Z: 28, sym: 'Ni', name: 'Nikkel', grp: 10, per: 4, cat: 'trans', rPm: 124, en: 1.91, ieKj: 737 },
+        { Z: 29, sym: 'Cu', name: 'Réz', grp: 11, per: 4, cat: 'trans', rPm: 128, en: 1.90, ieKj: 745 },
+        { Z: 30, sym: 'Zn', name: 'Cink', grp: 12, per: 4, cat: 'trans', rPm: 134, en: 1.65, ieKj: 906 },
+        { Z: 31, sym: 'Ga', name: 'Gallium', grp: 13, per: 4, cat: 'post', rPm: 135, en: 1.81, ieKj: 579 },
+        { Z: 32, sym: 'Ge', name: 'Germánium', grp: 14, per: 4, cat: 'metalloid', rPm: 122, en: 2.01, ieKj: 762 },
+        { Z: 33, sym: 'As', name: 'Arzén', grp: 15, per: 4, cat: 'metalloid', rPm: 119, en: 2.18, ieKj: 947 },
+        { Z: 34, sym: 'Se', name: 'Szelén', grp: 16, per: 4, cat: 'nonmetal', rPm: 116, en: 2.55, ieKj: 941 },
+        { Z: 35, sym: 'Br', name: 'Bróm', grp: 17, per: 4, cat: 'halogen', rPm: 114, en: 2.96, ieKj: 1140 },
+        { Z: 36, sym: 'Kr', name: 'Kripton', grp: 18, per: 4, cat: 'noble', rPm: 110, en: null, ieKj: 1351 }
+      ];
+
+      function shellsForZ(Z) {
+        if (Z <= 2) return [Z];
+        if (Z <= 10) return [2, Z - 2];
+        if (Z <= 18) return [2, 8, Z - 10];
+        if (Z <= 20) return [2, 8, 8, Z - 18];
+        if (Z === 24) return [2, 8, 13, 1];
+        if (Z === 29) return [2, 8, 18, 1];
+        if (Z <= 28) return [2, 8, 8 + (Z - 20), 2];
+        return [2, 8, 18, Z - 28];
+      }
+
+      function selfTest() {
+        console.assert(ELEMENTS.length === 36, 'Expected 36 elements');
+        const bySym = Object.fromEntries(ELEMENTS.map((e) => [e.sym, e]));
+
+        const p2 = ['Li', 'Be', 'B', 'C', 'N', 'O', 'F'].map((s) => bySym[s]);
+        for (let i = 1; i < p2.length; i++) {
+          console.assert(p2[i].rPm < p2[i - 1].rPm, 'Period 2 radius must decrease: ' + p2[i].sym);
+          console.assert(p2[i].en > p2[i - 1].en, 'Period 2 EN must increase: ' + p2[i].sym);
+        }
+        console.assert(bySym.F.en > bySym.O.en && bySym.O.en > bySym.N.en && bySym.N.en > bySym.C.en && bySym.C.en > bySym.Li.en, 'EN order F>O>N>C>Li');
+
+        const g1 = ['H', 'Li', 'Na', 'K'].map((s) => bySym[s]);
+        for (let i = 1; i < g1.length; i++) {
+          console.assert(g1[i].rPm > g1[i - 1].rPm, 'Group 1 radius must increase: ' + g1[i].sym);
+          console.assert(g1[i].ieKj < g1[i - 1].ieKj, 'Group 1 IE must decrease: ' + g1[i].sym);
+        }
+
+        const cl = shellsForZ(17);
+        console.assert(cl.reduce((a, b) => a + b, 0) === 17 && cl[cl.length - 1] === 7, 'Cl must have 7 valence electrons');
+        console.assert(shellsForZ(24).join(',') === '2,8,13,1', 'Cr exception [2,8,13,1]');
+        console.assert(shellsForZ(29).join(',') === '2,8,18,1', 'Cu exception [2,8,18,1]');
+        for (let z = 1; z <= 36; z++) {
+          const sum = shellsForZ(z).reduce((a, b) => a + b, 0);
+          console.assert(sum === z, 'Shell sum mismatch at Z=' + z);
+        }
+      }
+      selfTest();
+
+      // --- DOM ---
+      const { $, fmt, setupCanvas, bindSlider, updateSliderFill, bindShortcuts } = window.Phys;
+      const cv = $('cv');
+
+      const CAT_META = {
+        alkali: { label: 'Alkálifém', color: '#d55e00' },
+        alkearth: { label: 'Alkáliföldfém', color: '#e69f00' },
+        trans: { label: 'Átmenetifém', color: '#56b4e9' },
+        post: { label: 'p-mező fém', color: '#737373' },
+        metalloid: { label: 'Félfém', color: '#cc79a7' },
+        nonmetal: { label: 'Nemfém', color: '#009e73' },
+        halogen: { label: 'Halogén', color: '#0072b2' },
+        noble: { label: 'Nemesgáz', color: '#8f60a8' }
+      };
+
+      const st = { z: 11, trend: 'group', running: false, stepAcc: 0, phase: 0 };
+      let cellRects = [];
+
+      function getElem(z) { return ELEMENTS[Math.max(0, Math.min(35, z - 1))]; }
+
+      function hexAlpha(hex, a) {
+        const n = parseInt(hex.slice(1), 16);
+        return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+      }
+
+      function trendRange(mode) {
+        if (mode === 'radius') return { min: 31, max: 227, color: '#0072b2', title: 'Atomsugár (pm)', get: (e) => e.rPm };
+        if (mode === 'en') return { min: 0.8, max: 4.0, color: '#d55e00', title: 'Elektronegativitás (Pauling)', get: (e) => e.en };
+        return { min: 419, max: 2372, color: '#009e73', title: '1. ionizációs energia (kJ/mol)', get: (e) => e.ieKj };
+      }
+
+      function selectZ(z) {
+        st.z = Math.max(1, Math.min(36, Math.round(z)));
+        const el = getElem(st.z);
+        $('sZ').value = st.z;
+        $('vZ').textContent = `${el.Z} · ${el.sym}`;
+        updateSliderFill($('sZ'));
+        updateReadouts(el);
+        draw();
+      }
+
+      function updateReadouts(el) {
+        $('oElem').textContent = `${el.Z} · ${el.sym}`;
+        $('oShells').textContent = shellsForZ(el.Z).join(', ');
+        $('oRad').textContent = `${el.rPm} pm`;
+        $('oEn').textContent = el.en === null ? '—' : fmt(el.en, 2);
+        $('oIe').textContent = `${el.ieKj} kJ/mol`;
+      }
+
+      function draw() {
+        const { ctx, w, h } = setupCanvas(cv);
+        ctx.clearRect(0, 0, w, h);
+
+        const splitX = Math.floor(w * 0.64);
+        const pad = 16;
+        const sel = getElem(st.z);
+
+        // Divider line
+        ctx.strokeStyle = '#d4d4d4';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(splitX, pad);
+        ctx.lineTo(splitX, h - pad);
+        ctx.stroke();
+
+        // --- Left: 18-column Periodic Table (periods 1-4) ---
+        const tblX = pad + 18;
+        const tblY = pad + 38;
+        const tblW = splitX - tblX - pad - 4;
+        const tblH = Math.min(h - tblY - 76, tblW * 0.34);
+        const gap = 3;
+        const cw = (tblW - gap * 17) / 18;
+        const ch = Math.max(26, (tblH - gap * 3) / 4);
+        const gridTop = tblY + Math.max(0, (h - tblY - 82 - (ch * 4 + gap * 3)) * 0.32);
+
+        // Section heading
+        ctx.fillStyle = '#111111';
+        ctx.font = '700 14px system-ui, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        const modeTitle = st.trend === 'group' ? 'Elemcsoportok (1–4. periódus)' : trendRange(st.trend).title;
+        ctx.fillText(modeTitle, pad, pad);
+
+        ctx.font = '600 10px ui-monospace, Consolas, monospace';
+        ctx.fillStyle = '#737373';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        for (let g = 1; g <= 18; g++) {
+          ctx.fillText(String(g), tblX + (g - 1) * (cw + gap) + cw / 2, gridTop - 4);
+        }
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        for (let p = 1; p <= 4; p++) {
+          ctx.fillText(String(p), tblX - 6, gridTop + (p - 1) * (ch + gap) + ch / 2);
+        }
+
+        const tr = st.trend === 'group' ? null : trendRange(st.trend);
+        cellRects = [];
+
+        for (const el of ELEMENTS) {
+          const x = tblX + (el.grp - 1) * (cw + gap);
+          const y = gridTop + (el.per - 1) * (ch + gap);
+          cellRects.push({ z: el.Z, x, y, w: cw, h: ch });
+
+          const isSel = el.Z === st.z;
+          let fill = 'rgba(255,255,255,0.72)';
+          let stroke = '#d4d4d4';
+          let barRatio = 0;
+
+          if (st.trend === 'group') {
+            const c = CAT_META[el.cat].color;
+            fill = hexAlpha(c, isSel ? 0.34 : 0.16);
+            stroke = isSel ? '#111111' : hexAlpha(c, 0.55);
+          } else {
+            const val = tr.get(el);
+            if (val === null) {
+              fill = 'rgba(229,229,229,0.55)';
+              stroke = isSel ? '#111111' : '#d4d4d4';
+            } else {
+              barRatio = Math.max(0.06, Math.min(1, (val - tr.min) / (tr.max - tr.min)));
+              fill = hexAlpha(tr.color, 0.08 + barRatio * 0.62);
+              stroke = isSel ? '#111111' : hexAlpha(tr.color, 0.45);
+            }
+          }
+
+          ctx.fillStyle = fill;
+          ctx.strokeStyle = stroke;
+          ctx.lineWidth = isSel ? 2.4 : 1;
+          ctx.beginPath();
+          ctx.rect(x, y, cw, ch);
+          ctx.fill();
+          ctx.stroke();
+
+          if (tr && barRatio > 0) {
+            ctx.fillStyle = hexAlpha(tr.color, 0.85);
+            ctx.fillRect(x + 2, y + ch - 4, (cw - 4) * barRatio, 2.5);
+          }
+
+          // Atomic number
+          ctx.fillStyle = '#525252';
+          ctx.font = `600 ${Math.max(8, Math.min(10, cw * 0.28))}px ui-monospace, Consolas, monospace`;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'top';
+          ctx.fillText(String(el.Z), x + 2.5, y + 2);
+
+          // Symbol
+          ctx.fillStyle = '#111111';
+          ctx.font = `700 ${Math.max(10, Math.min(16, cw * 0.44))}px system-ui, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(el.sym, x + cw / 2, y + ch * (tr ? 0.50 : 0.58));
+
+          // Small trend value if cell fits
+          if (tr && cw >= 28 && ch >= 38) {
+            const val = tr.get(el);
+            ctx.fillStyle = '#3f3f46';
+            ctx.font = '600 8px ui-monospace, Consolas, monospace';
+            ctx.textBaseline = 'bottom';
+            ctx.fillText(val === null ? '—' : (st.trend === 'en' ? fmt(val, 1) : String(val)), x + cw / 2, y + ch - 5);
+          }
+        }
+
+        // Legend below table
+        const legY = gridTop + ch * 4 + gap * 3 + 22;
+        if (st.trend === 'group') {
+          let lx = tblX;
+          let ly = legY;
+          ctx.font = '600 11px system-ui, sans-serif';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          for (const key of Object.keys(CAT_META)) {
+            const m = CAT_META[key];
+            const tw = ctx.measureText(m.label).width + 24;
+            if (lx + tw > splitX - pad) { lx = tblX; ly += 19; }
+            ctx.fillStyle = hexAlpha(m.color, 0.35);
+            ctx.strokeStyle = m.color;
+            ctx.lineWidth = 1;
+            ctx.fillRect(lx, ly - 5, 11, 11);
+            ctx.strokeRect(lx, ly - 5, 11, 11);
+            ctx.fillStyle = '#111111';
+            ctx.fillText(m.label, lx + 15, ly);
+            lx += tw;
+          }
+        } else {
+          const bw = Math.min(240, tblW * 0.52);
+          const grad = ctx.createLinearGradient(tblX, 0, tblX + bw, 0);
+          grad.addColorStop(0, hexAlpha(tr.color, 0.1));
+          grad.addColorStop(1, hexAlpha(tr.color, 0.72));
+          ctx.fillStyle = grad;
+          ctx.strokeStyle = '#d4d4d4';
+          ctx.lineWidth = 1;
+          ctx.fillRect(tblX, legY, bw, 12);
+          ctx.strokeRect(tblX, legY, bw, 12);
+          ctx.fillStyle = '#525252';
+          ctx.font = '600 11px ui-monospace, Consolas, monospace';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'top';
+          ctx.fillText(st.trend === 'en' ? fmt(tr.min, 1) : String(tr.min), tblX, legY + 16);
+          ctx.textAlign = 'right';
+          ctx.fillText(st.trend === 'en' ? fmt(tr.max, 1) : String(tr.max), tblX + bw, legY + 16);
+          ctx.textAlign = 'left';
+          ctx.fillStyle = '#111111';
+          ctx.font = '600 11px system-ui, sans-serif';
+          ctx.fillText('Kattints egy elemre vagy használd a nyilakat!', tblX + bw + 18, legY + 1);
+        }
+
+        // --- Right: Bohr shell model + period sparkline ---
+        const rx = splitX + pad;
+        const rw = w - splitX - pad * 2;
+        const bohrCx = rx + rw / 2;
+        const sparkH = Math.min(118, h * 0.25);
+        const bohrAreaH = h - sparkH - pad * 2 - 44;
+        const bohrCy = pad + 48 + bohrAreaH * 0.46;
+        const shells = shellsForZ(sel.Z);
+        const maxR = Math.max(42, Math.min(rw * 0.43, bohrAreaH * 0.45));
+
+        // Selected element header
+        ctx.fillStyle = '#111111';
+        ctx.font = '700 18px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText(`${sel.Z} · ${sel.name} (${sel.sym})`, bohrCx, pad);
+        ctx.fillStyle = CAT_META[sel.cat].color;
+        ctx.font = '600 12px system-ui, sans-serif';
+        ctx.fillText(`${CAT_META[sel.cat].label} · ${sel.per}. periódus, ${sel.grp}. csoport`, bohrCx, pad + 24);
+
+        // Orbit rings & animated electrons
+        const ringStep = maxR / (shells.length + 0.35);
+        shells.forEach((count, si) => {
+          const r = ringStep * (si + 1.25);
+          const isValence = si === shells.length - 1;
+          ctx.strokeStyle = isValence ? hexAlpha('#d55e00', 0.55) : '#d4d4d4';
+          ctx.lineWidth = isValence ? 1.8 : 1.2;
+          ctx.beginPath();
+          ctx.arc(bohrCx, bohrCy, r, 0, Math.PI * 2);
+          ctx.stroke();
+
+          const dir = si % 2 === 0 ? 1 : -1;
+          const speed = 0.65 / (si + 1);
+          for (let ei = 0; ei < count; ei++) {
+            const ang = (ei / count) * Math.PI * 2 + st.phase * speed * dir;
+            const ex = bohrCx + Math.cos(ang) * r;
+            const ey = bohrCy + Math.sin(ang) * r;
+            ctx.fillStyle = isValence ? '#d55e00' : '#0072b2';
+            ctx.beginPath();
+            ctx.arc(ex, ey, isValence ? 5.2 : 3.8, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+          }
+        });
+
+        // Nucleus
+        ctx.fillStyle = CAT_META[sel.cat].color;
+        ctx.beginPath();
+        ctx.arc(bohrCx, bohrCy, 19, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '700 12px ui-monospace, Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`${sel.Z}+`, bohrCx, bohrCy);
+
+        // Electron shell caption under Bohr
+        const capY = bohrCy + maxR + 14;
+        ctx.font = '600 11px system-ui, sans-serif';
+        ctx.fillStyle = '#525252';
+        ctx.textBaseline = 'top';
+        ctx.fillText(`Vegyértékelektronok: ${shells[shells.length - 1]} (narancs) · Héjak: ${shells.join(' – ')}`, bohrCx, capY);
+
+        // Sparkline for selected element's period
+        const spY = h - sparkH - pad;
+        const spTr = trendRange(st.trend === 'group' ? 'radius' : st.trend);
+        const perElems = ELEMENTS.filter((e) => e.per === sel.per && spTr.get(e) !== null);
+        ctx.strokeStyle = '#e5e5e5';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(rx, spY - 6);
+        ctx.lineTo(rx + rw, spY - 6);
+        ctx.stroke();
+
+        ctx.fillStyle = '#111111';
+        ctx.font = '700 12px system-ui, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(`${sel.per}. periódus — ${spTr.title}`, rx, spY);
+
+        const px0 = rx + 14;
+        const px1 = rx + rw - 14;
+        const py0 = spY + 26;
+        const py1 = h - pad - 20;
+        const plotH = Math.max(20, py1 - py0);
+
+        if (perElems.length > 0) {
+          const vals = perElems.map((e) => spTr.get(e));
+          const vmin = Math.min(...vals);
+          const vmax = Math.max(...vals);
+          const span = Math.max(1e-6, vmax - vmin);
+
+          ctx.strokeStyle = spTr.color;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          perElems.forEach((e, i) => {
+            const x = perElems.length === 1 ? (px0 + px1) / 2 : px0 + (i / (perElems.length - 1)) * (px1 - px0);
+            const y = py1 - ((spTr.get(e) - vmin) / span) * plotH;
+            if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+
+          perElems.forEach((e, i) => {
+            const x = perElems.length === 1 ? (px0 + px1) / 2 : px0 + (i / (perElems.length - 1)) * (px1 - px0);
+            const y = py1 - ((spTr.get(e) - vmin) / span) * plotH;
+            const active = e.Z === sel.Z;
+            ctx.fillStyle = active ? '#d55e00' : spTr.color;
+            ctx.beginPath();
+            ctx.arc(x, y, active ? 5.5 : 3, 0, Math.PI * 2);
+            ctx.fill();
+            if (perElems.length <= 10 || active || i === 0 || i === perElems.length - 1 || i % 3 === 0) {
+              ctx.fillStyle = active ? '#111111' : '#737373';
+              ctx.font = active ? '700 10px system-ui, sans-serif' : '600 9px system-ui, sans-serif';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'top';
+              ctx.fillText(e.sym, x, py1 + 4);
+            }
+          });
+        }
+      }
+
+      // Pointer selection on periodic table
+      cv.addEventListener('pointerdown', (e) => {
+        const rect = cv.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+        for (const c of cellRects) {
+          if (mx >= c.x && mx <= c.x + c.w && my >= c.y && my <= c.y + c.h) {
+            selectZ(c.z);
+            break;
+          }
+        }
+      });
+
+      // Trend buttons
+      const trendBtns = [
+        ['trGroup', 'group'],
+        ['trRadius', 'radius'],
+        ['trEn', 'en'],
+        ['trIe', 'ie']
+      ];
+      trendBtns.forEach(([id, mode]) => {
+        $(id).addEventListener('click', () => {
+          st.trend = mode;
+          trendBtns.forEach(([bid]) => $(bid).classList.toggle('active', bid === id));
+          draw();
+        });
+      });
+
+      bindSlider('sZ', 'vZ', (v) => {
+        const el = getElem(Math.round(v));
+        return `${el.Z} · ${el.sym}`;
+      }, (v) => {
+        st.z = Math.round(v);
+        updateReadouts(getElem(st.z));
+        draw();
+      });
+
+      const togglePlay = () => {
+        st.running = !st.running;
+        st.stepAcc = 0;
+        $('playBtn').textContent = st.running ? 'Szünet' : 'Léptetés';
+      };
+      const resetAll = () => {
+        st.running = false;
+        $('playBtn').textContent = 'Léptetés';
+        selectZ(11);
+      };
+      $('playBtn').addEventListener('click', togglePlay);
+      $('resetBtn').addEventListener('click', resetAll);
+      bindShortcuts({ onPlay: togglePlay, onReset: resetAll });
+
+      // Arrow-key navigation through table grid
+      window.addEventListener('keydown', (e) => {
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+        const cur = getElem(st.z);
+        if (e.key === 'ArrowRight') { e.preventDefault(); selectZ(cur.Z >= 36 ? 1 : cur.Z + 1); }
+        else if (e.key === 'ArrowLeft') { e.preventDefault(); selectZ(cur.Z <= 1 ? 36 : cur.Z - 1); }
+        else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          const dp = e.key === 'ArrowDown' ? 1 : -1;
+          const sameGrp = ELEMENTS.find((el) => el.per === cur.per + dp && el.grp === cur.grp);
+          if (sameGrp) selectZ(sameGrp.Z);
+          else {
+            const targetPer = ELEMENTS.filter((el) => el.per === cur.per + dp);
+            if (targetPer.length) {
+              const nearest = targetPer.reduce((a, b) => Math.abs(b.grp - cur.grp) < Math.abs(a.grp - cur.grp) ? b : a);
+              selectZ(nearest.Z);
+            }
+          }
+        }
+      });
+
+      let last = 0;
+      function tick(ts) {
+        if (!last) last = ts;
+        const dt = Math.min(0.05, (ts - last) / 1000);
+        last = ts;
+        st.phase += dt * 1.15;
+        if (st.running) {
+          st.stepAcc += dt;
+          if (st.stepAcc >= 0.95) {
+            st.stepAcc = 0;
+            selectZ(st.z >= 36 ? 1 : st.z + 1);
+          }
+        }
+        draw();
+        requestAnimationFrame(tick);
+      }
+
+      window.addEventListener('resize', draw);
+      updateReadouts(getElem(st.z));
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>

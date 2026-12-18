@@ -6,7 +6,7 @@
 
 ### Don't just read it — push it, drag it, test its limits.
 
-**44 interactive simulations · Physics · Chemistry · Mathematics · 3D Geometry · Virtual exam lab**
+**52 interactive simulations · Grades 5–12 · Physics · Chemistry · Mathematics · 3D Geometry · Virtual exam lab**
 
 [![Try it live](https://img.shields.io/badge/▶_Try_it_live-fizikaszertar.hu-111111?style=for-the-badge)](https://fizikaszertar.hu/)
 &nbsp;
@@ -19,14 +19,15 @@
 ![Offline Ready](https://img.shields.io/badge/offline-ready-d55e00?style=flat-square)
 
 ![Physics](https://img.shields.io/badge/Physics-25_demos-0072b2?style=flat-square)
-![Chemistry](https://img.shields.io/badge/Chemistry-1_demo-56b4e9?style=flat-square)
+![Foundation 5-7](https://img.shields.io/badge/Foundation_5%E2%80%937-4_demos-e69f00?style=flat-square)
+![Chemistry](https://img.shields.io/badge/Chemistry-5_demos-56b4e9?style=flat-square)
 ![Mathematics](https://img.shields.io/badge/Mathematics-9_demos-009e73?style=flat-square)
 ![3D Geometry](https://img.shields.io/badge/3D_Geometry_%26_Curiosities-9_demos-d55e00?style=flat-square)
 
 <br>
 
 [✨ Highlights](#-why-its-special) &nbsp;·&nbsp;
-[📚 All 44 Demos](#-all-44-interactive-demos) &nbsp;·&nbsp;
+[📚 All 52 Demos](#-all-52-interactive-demos) &nbsp;·&nbsp;
 [⚡ Add a Demo in 5 Min](#-add-a-new-demo-in-5-minutes) &nbsp;·&nbsp;
 [🗺️ Roadmap](#️-roadmap--good-first-issues) &nbsp;·&nbsp;
 [🤝 Contributing](#-contributing) &nbsp;·&nbsp;
@@ -45,7 +46,7 @@
 
 <br>
 
-44 interaktív, kivetítő- és érintőképernyő-barát fizika, kémia, matematika és 3D térgeometria bemutató a 8–12. évfolyamos tananyaghoz. Telepítés, build és internet nélkül működik (`file://` alól pendrive-ról és a [fizikaszertar.hu](https://fizikaszertar.hu/) oldalon is). Minden csúszka mellett az értékre kattintva kézzel is beírhatók a számok, az `S` / `Szóköz` / `R` / `H` / `F` billentyűkkel, az `📷` PNG-mentéssel és az automatikus (`◐ Auto` / `☀` / `☾`) sötét kivetítő móddal pedig kényelmesen használható tanórán.
+52 interaktív, kivetítő- és érintőképernyő-barát fizika, kémia, matematika és 3D térgeometria bemutató az 5–12. évfolyamhoz (külön képletmentes alapozó demókkal az 5–7. osztálynak). Offline PWA-ként és `file://` alól pendrive-ról is működik. Minden demóhoz tartozik **🔮 Jóslás**, **🎯 3 feladatkártya ellenőrzéssel**, **🌍 hétköznapi kapcsolat és tévhitcáfolat**, **🌱 kezdő mód**, **? szószedet**, **👩‍🏫 tanári jegyzet**, **🖨 nyomtatható A4 munkalap**, **🔗 megosztható URL + offline QR-kód**, **A+ nagy betű**, valódi színhelyes sötét mód (`◐ Auto` / `☀` / `☾`), `aria-live` felolvasás és `prefers-reduced-motion` támogatás.
 
 </details>
 
@@ -58,20 +59,34 @@
 | Feature | Classroom benefit |
 |---|---|
 | 🎛️ **Control everything** | Smooth sliders, quick classroom presets, or click any value to type an exact number. |
-| 🔮 **Guess! mode** | Let students predict the landing spot or curve parameters first, then run the simulation. |
-| 🧊 **True 3D** | Orbit with touch or mouse, pinch-zoom, **explode parts**, and **unfold nets in 3D** (including orange-peel sphere gores). |
-| 🧪 **Virtual exam lab** | Simple pendulum lab with toggleable measurement noise, data table, and least-squares *T*²–*l* fit. |
-| 🌗 **Auto & dark projector mode** | Automatically follows the device theme (`◐ Auto`), with manual `☀ / ☾` override for projectors. |
-| 📷 **1-click PNG export** | Press `📷` (or `S`) on any simulation to download a crisp Swiss-grid PNG snapshot for slides or worksheets. |
-| 📱 **Touch & mobile ready** | Designed for smartboards, projectors, tablets, and phones with zero external dependencies. |
+| 🔮 **Predict → Test → Explain** | Every demo has a `🔮 Jóslás` MCQ tab that blurs readouts until students commit to a hypothesis. |
+| 🎯 **3 live-checked tasks** | Progressive task cards (`🎯 Feladatok`) automatically detect when students hit the target state. |
+| 🌍 **Real life & misconceptions** | Everyday connections plus targeted `⚡ Cáfold meg!` presets that debunk common myths. |
+| 🌱 **Guided beginner mode** | Collapses extra sliders and reveals controls one at a time for younger learners. |
+| 🔗 **Share URL & offline QR** | Every slider/mode syncs to the URL; press `🔗` for a copyable Classroom link and built-in SVG QR code. |
+| 🖨 **Printable A4 worksheet** | Press `P` (or `👩‍🏫 Tanári / Munkalap`) to print a ready-to-use sheet with snapshot, tasks &amp; table. |
+| ♿ **Accessible & true dark mode** | `A+` large projector font (UI + canvas), `aria-live` summaries, keyboard 3D orbit/switch, `prefers-reduced-motion`, and native dark canvas colors without CSS hue distortion. |
+| 📴 **Installable offline PWA** | Works offline both from `file://` and via Service Worker (`manifest.json` + `sw.js`) on tablets. |
 
 ### 🎮 Keyboard Shortcuts
 
-`Space` play / pause / animate &nbsp;·&nbsp; `R` reset &nbsp;·&nbsp; `S` save PNG snapshot &nbsp;·&nbsp; `H` presenter mode (hide sidebar) &nbsp;·&nbsp; `F` fullscreen
+`Space` play / pause &nbsp;·&nbsp; `R` reset &nbsp;·&nbsp; `S` PNG snapshot &nbsp;·&nbsp; `P` print worksheet &nbsp;·&nbsp; `H` presenter mode &nbsp;·&nbsp; `F` fullscreen &nbsp;·&nbsp; `Arrows` / `+−` orbit 3D &nbsp;·&nbsp; `K` circuit switch
 
 ---
 
-## 📚 All 44 Interactive Demos
+## 📚 All 52 Interactive Demos
+
+<details open>
+<summary><b>🌱 Foundation — Grades 5–7 (4 equation-free discovery demos)</b></summary>
+
+| Demo | What you can explore |
+|---|---|
+| [Float or Sink?](https://fizikaszertar.hu/demos/5-uszik-sullyed.html) | Wood, apple, ice, rubber duck, stone &amp; iron in water, cooking oil &amp; salt water |
+| [Light &amp; Shadows](https://fizikaszertar.hu/demos/5-arnyekok.html) | Flashlight wall shadows &amp; sundial progression (morning → noon → evening) |
+| [Simple Machines](https://fizikaszertar.hu/demos/6-egyszeru-gepek.html) | Lever &amp; multi-rope pulley showing force savings vs. pulling distance |
+| [Magnets &amp; Compass](https://fizikaszertar.hu/demos/6-magnesek.html) | Rotating mini compass grid, N–S attraction/repulsion &amp; material tester |
+
+</details>
 
 <details open>
 <summary><b>⚙️ Mechanics &amp; Virtual Lab (7 demos)</b></summary>
@@ -139,11 +154,15 @@
 </details>
 
 <details>
-<summary><b>🧪 Chemistry (1 demo)</b></summary>
+<summary><b>🧪 Chemistry (5 demos)</b></summary>
 
 | Demo | What you can explore |
 |---|---|
+| [Periodic Table &amp; Trends](https://fizikaszertar.hu/demos/kem-periodusos.html) | Interactive Periods 1–4 (`H–Kr`): radius, electronegativity, ionization energy &amp; Bohr shells |
 | [VSEPR 3D Molecular Geometry](https://fizikaszertar.hu/demos/kem-molekula.html) | `CO₂`, `BF₃`, `SO₂`, `CH₄`, `NH₃`, `H₂O` &amp; `SF₆` in interactive 3D with lone-pair repulsion &amp; dipole vectors |
+| [Acid–Base Titration &amp; pH](https://fizikaszertar.hu/demos/kem-titralas.html) | Strong (`HCl`) vs. weak (`CH₃COOH`) titration with burette, indicators &amp; live `pH(V)` curve |
+| [Reaction Rate &amp; Catalyst](https://fizikaszertar.hu/demos/kem-reakciosebesseg.html) | Arrhenius temperature dependence, colliding A→B particles &amp; `Eₐ` energy-profile diagram |
+| [Conservation of Mass](https://fizikaszertar.hu/demos/kem-anyagmegmaradas.html) | Two-pan chemical balance, molecule clusters &amp; equation balancing (`H₂O`, `CH₄`, `NH₃`, `Fe₂O₃`) |
 
 </details>
 
@@ -198,7 +217,7 @@ git clone https://github.com/BPusok/fizika.git
 1. Copy [`demos/_template.html`](demos/_template.html) to `demos/<topic>-<name>.html`.
 2. Keep the pure math/physics helpers + `selfTest()` (`console.assert(...)`) right above `// --- DOM ---`.
 3. Clear the canvas with `ctx.clearRect(0, 0, w, h)` and use `Phys.setupCanvas`, `Phys.bindSlider`, `Phys.bindShortcuts` (plus `Phys.attachOrbit` for 3D).
-4. Add 1 entry to `DEMOS` in `index.html` (and optionally a row in `README.md`), then open a PR!
+4. Add 1 entry to `js/demos-data.js` (the single source of truth — then regenerate `data/demos.json`), add a row to `README.md`, and run `node scripts/verify.js` to verify every `selfTest()`, pedagogy ID, QR code &amp; link!
 
 ### Design System & Conventions
 
@@ -224,9 +243,11 @@ Want to contribute? These are great starting points:
 - [x] **Polish:** Smoother particle/trail animations &amp; classroom screenshot/PNG export button
 
 **Next ideas for contributors:**
+- [x] **Chemistry:** Acid–base titration pH curve, periodic trends, reaction rate &amp; conservation of mass
+- [x] **Foundation (Grades 5–7):** Equation-free demos for floating/sinking, shadows, simple machines &amp; magnets
+- [x] **Pedagogy &amp; Classroom:** Universal predict→test→explain, 3 live-checked tasks, misconceptions, guided mode, URL/QR share, A4 printable worksheet &amp; PWA offline support
 - [ ] **Physics:** Bohr hydrogen atom &amp; emission/absorption spectral lines
 - [ ] **Physics:** Transformer, AC generator &amp; electromagnetic induction
-- [ ] **Chemistry:** Acid–base titration pH curve &amp; buffer capacity
 - [ ] **Math:** Complex plane, Mandelbrot zoom &amp; Euler's formula `e^(iφ)`
 
 ---

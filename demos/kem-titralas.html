@@ -1,0 +1,618 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Sav–bázis titrálás és pH-görbe — Kémia</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Sav–bázis titrálás és pH-görbe</h1>
+    <div class="toolbar">
+      <button type="button" id="modeStrong" class="active">Erős sav (HCl)</button>
+      <button type="button" id="modeWeak">Gyenge sav (Ecetsav)</button>
+      <button type="button" id="indPhen" class="active">Fenolftalein</button>
+      <button type="button" id="indMethyl">Metilnarancs</button>
+      <button type="button" id="indUniv">Univerzál</button>
+      <button type="button" id="fsBtn" title="Teljes képernyő (F)">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv"></canvas>
+      </div>
+      <div class="readouts">
+        <div class="stat"><span class="label">Adagolt NaOH (V)</span><strong id="oVol">0,0 mL</strong></div>
+        <div class="stat"><span class="label">Kémhatás (pH)</span><strong id="oPh">1,00</strong></div>
+        <div class="stat"><span class="label">Jelleg</span><strong id="oNature">Savas</strong></div>
+        <div class="stat"><span class="label">Ekvivalenciapont (Vₑq)</span><strong id="oVeq">25,0 mL</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" id="playBtn" class="primary">Csepegtetés</button>
+        <button type="button" id="resetBtn">Újra</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="sVol"><span class="dot" style="background:var(--c-blue)"></span>NaOH térfogat (V)</label>
+          <span class="val" id="vVol">0,0 mL</span>
+        </div>
+        <input type="range" id="sVol" min="0" max="50" step="0.2" value="0">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="sConc"><span class="dot" style="background:var(--c-orange)"></span>Koncentráció (c)</label>
+          <span class="val" id="vConc">0,10 mol/dm³</span>
+        </div>
+        <input type="range" id="sConc" min="0.05" max="0.25" step="0.01" value="0.10">
+      </div>
+
+      <details open>
+        <summary>Képletek</summary>
+        <div class="formulas">
+          <div>V(sav) = 25,0 mL, c(NaOH) = c(sav) ⇒ <span class="c-orange">Vₑq</span> = 25,0 mL</div>
+          <div>Erős sav: pH = −lg[H⁺], K<sub>w</sub> = 10⁻¹⁴</div>
+          <div>Ecetsav: K<sub>a</sub> = 1,8·10⁻⁵, pK<sub>a</sub> ≈ 4,74</div>
+          <div>Fél-ekvivalenciapontban: pH = pK<sub>a</sub></div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>Szóköz</strong> csepegtetés/szünet · <strong>R</strong> újra · <strong>S</strong> kép mentése · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      // --- Pure acid-base equilibrium math (above // --- DOM --- for Node selfTest) ---
+      const KW = 1e-14;
+      const KA_ACETIC = 1.8e-5;
+      const V_ACID_ML = 25;
+
+      function computeTitrationPH(acidType, cAcid, vAcidMl, cBase, vBaseMl) {
+        const vTot = Math.max(1e-9, vAcidMl + vBaseMl);
+        const nA = cAcid * vAcidMl;
+        const nB = cBase * vBaseMl;
+
+        if (acidType === 'strong') {
+          const diff = (nA - nB) / vTot;
+          let h;
+          if (diff >= 0) {
+            h = 0.5 * (diff + Math.sqrt(diff * diff + 4 * KW));
+          } else {
+            const oh = 0.5 * (-diff + Math.sqrt(diff * diff + 4 * KW));
+            h = KW / oh;
+          }
+          return -Math.log10(h);
+        }
+
+        // Exact charge+mass balance bisection for monoprotic weak acid (monotonically decreasing in pH)
+        const cA = nA / vTot;
+        const cB = nB / vTot;
+        let lo = 0;
+        let hi = 14;
+        for (let i = 0; i < 70; i++) {
+          const mid = (lo + hi) * 0.5;
+          const h = Math.pow(10, -mid);
+          const f = h + cB - KW / h - (cA * KA_ACETIC) / (h + KA_ACETIC);
+          if (f > 0) lo = mid; else hi = mid;
+        }
+        return (lo + hi) * 0.5;
+      }
+
+      function lerpColor(a, b, t) {
+        const u = Math.max(0, Math.min(1, t));
+        return [
+          Math.round(a[0] + (b[0] - a[0]) * u),
+          Math.round(a[1] + (b[1] - a[1]) * u),
+          Math.round(a[2] + (b[2] - a[2]) * u)
+        ];
+      }
+
+      function indicatorColor(indKey, pH) {
+        let rgb, alpha, band, label;
+        if (indKey === 'phen') {
+          band = [8.2, 10.0];
+          label = 'Fenolftalein (8,2–10,0)';
+          const t = (pH - 8.2) / 1.8;
+          rgb = lerpColor([225, 238, 248], [204, 51, 130], t);
+          alpha = 0.25 + Math.max(0, Math.min(1, t)) * 0.58;
+        } else if (indKey === 'methyl') {
+          band = [3.1, 4.4];
+          label = 'Metilnarancs (3,1–4,4)';
+          const t = (pH - 3.1) / 1.3;
+          rgb = lerpColor([213, 94, 0], [230, 175, 0], t);
+          alpha = 0.58;
+        } else {
+          band = [6.0, 8.0];
+          label = 'Univerzál (pH 1–14)';
+          const stops = [
+            [1, [205, 50, 40]],
+            [3.5, [225, 110, 15]],
+            [5.5, [230, 180, 10]],
+            [7.0, [0, 158, 115]],
+            [9.0, [86, 180, 233]],
+            [11.0, [0, 114, 178]],
+            [13.5, [135, 75, 170]]
+          ];
+          rgb = stops[stops.length - 1][1];
+          if (pH <= stops[0][0]) rgb = stops[0][1];
+          else {
+            for (let i = 1; i < stops.length; i++) {
+              if (pH <= stops[i][0]) {
+                const t = (pH - stops[i - 1][0]) / (stops[i][0] - stops[i - 1][0]);
+                rgb = lerpColor(stops[i - 1][1], stops[i][1], t);
+                break;
+              }
+            }
+          }
+          alpha = 0.65;
+        }
+        return {
+          rgb,
+          rgba: `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${alpha.toFixed(3)})`,
+          band,
+          label
+        };
+      }
+
+      function selfTest() {
+        const strongEq = computeTitrationPH('strong', 0.1, 25, 0.1, 25);
+        console.assert(Math.abs(strongEq - 7.0) < 0.02, 'Strong eq pH must be 7.0, got ' + strongEq);
+        const strong0 = computeTitrationPH('strong', 0.1, 25, 0.1, 0);
+        console.assert(strong0 < 1.5, 'Strong initial pH must be acidic, got ' + strong0);
+
+        const weakHalf = computeTitrationPH('weak', 0.1, 25, 0.1, 12.5);
+        const pKa = -Math.log10(KA_ACETIC);
+        console.assert(Math.abs(weakHalf - pKa) < 0.05, 'Weak half-eq pH must match pKa, got ' + weakHalf);
+        const weakEq = computeTitrationPH('weak', 0.1, 25, 0.1, 25);
+        console.assert(weakEq > 8.5, 'Weak eq pH must be basic (>8.5), got ' + weakEq);
+      }
+      selfTest();
+
+      // --- DOM ---
+      const { $, fmt, setupCanvas, bindSlider, updateSliderFill, bindShortcuts } = window.Phys;
+      const cv = $('cv');
+
+      const st = { acid: 'strong', ind: 'phen', vol: 0, conc: 0.10, running: false, dropY: 0, ripple: 0 };
+
+      function natureLabel(pH) {
+        if (pH < 6.8) return 'Savas';
+        if (pH <= 7.2) return 'Semleges';
+        return 'Lúgos';
+      }
+
+      function updateReadouts(pH) {
+        $('oVol').textContent = `${fmt(st.vol, 1)} mL`;
+        $('oPh').textContent = fmt(pH, 2);
+        $('oNature').textContent = natureLabel(pH);
+        $('oVeq').textContent = `${fmt(V_ACID_ML, 1)} mL`;
+      }
+
+      function draw() {
+        const { ctx, w, h } = setupCanvas(cv);
+        ctx.clearRect(0, 0, w, h);
+
+        const splitX = Math.floor(w * 0.38);
+        const pad = 18;
+        const pH = computeTitrationPH(st.acid, st.conc, V_ACID_ML, st.conc, st.vol);
+        const ind = indicatorColor(st.ind, pH);
+
+        // Divider
+        ctx.strokeStyle = '#d4d4d4';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(splitX, pad);
+        ctx.lineTo(splitX, h - pad);
+        ctx.stroke();
+
+        // --- Left: Burette + Erlenmeyer flask ---
+        const cx = splitX * 0.5;
+        const bW = Math.min(28, splitX * 0.11);
+        const bTop = 36;
+        const bH = Math.max(100, h * 0.42);
+        const bBot = bTop + bH;
+        const tipBot = bBot + 24;
+
+        ctx.fillStyle = '#111111';
+        ctx.font = '700 13px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText(`Büretta: ${fmt(st.conc, 2)} mol/dm³ NaOH`, cx, 12);
+
+        // Stand pole & clamp
+        const poleX = cx - bW * 2.1;
+        ctx.strokeStyle = '#737373';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(poleX, bTop - 6);
+        ctx.lineTo(poleX, h - 22);
+        ctx.stroke();
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(poleX, bTop + bH * 0.45);
+        ctx.lineTo(cx - bW * 0.5, bTop + bH * 0.45);
+        ctx.stroke();
+        // Stand base
+        ctx.strokeStyle = '#525252';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(poleX - 24, h - 22);
+        ctx.lineTo(cx + Math.min(92, splitX * 0.36), h - 22);
+        ctx.stroke();
+
+        // Burette liquid remaining (50 - vol)
+        const fillFrac = Math.max(0, Math.min(1, (50 - st.vol) / 50));
+        const liqTop = bBot - fillFrac * bH;
+        ctx.fillStyle = 'rgba(86,180,233,0.45)';
+        ctx.fillRect(cx - bW / 2 + 1, liqTop, bW - 2, bBot - liqTop);
+
+        // Burette meniscus line
+        if (fillFrac > 0.01) {
+          ctx.strokeStyle = '#0072b2';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(cx - bW / 2 + 1, liqTop);
+          ctx.lineTo(cx + bW / 2 - 1, liqTop);
+          ctx.stroke();
+        }
+
+        // Burette glass walls & ticks
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(cx - bW / 2, bTop);
+        ctx.lineTo(cx - bW / 2, bBot);
+        ctx.lineTo(cx - 3.5, tipBot);
+        ctx.moveTo(cx + bW / 2, bTop);
+        ctx.lineTo(cx + bW / 2, bBot);
+        ctx.lineTo(cx + 3.5, tipBot);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#525252';
+        ctx.lineWidth = 1;
+        ctx.font = '600 9px ui-monospace, Consolas, monospace';
+        ctx.fillStyle = '#525252';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        for (let ml = 0; ml <= 50; ml += 10) {
+          const ty = bTop + (ml / 50) * bH;
+          ctx.beginPath();
+          ctx.moveTo(cx + bW / 2 - 6, ty);
+          ctx.lineTo(cx + bW / 2, ty);
+          ctx.stroke();
+          ctx.fillText(String(ml), cx + bW / 2 + 5, ty);
+        }
+
+        // Stopcock
+        const scY = bBot + 8;
+        ctx.fillStyle = st.running ? '#009e73' : '#d55e00';
+        ctx.fillRect(cx - bW * 0.65, scY - 3, bW * 1.3, 6);
+        ctx.beginPath();
+        ctx.arc(cx, scY, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#111111';
+        ctx.fill();
+
+        // Erlenmeyer flask
+        const fBot = h - 25;
+        const fBaseW = Math.min(138, splitX * 0.58);
+        const fNeckW = Math.min(38, fBaseW * 0.30);
+        const fHeight = Math.max(90, Math.min(155, fBot - tipBot - 22));
+        const fTop = fBot - fHeight;
+        const fNeckBot = fTop + fHeight * 0.28;
+        const fSlopeH = fBot - fNeckBot;
+
+        // Liquid fill level scales from 25 mL to 75 mL
+        const volFrac = 0.24 + ((st.vol) / 50) * 0.44;
+        const flTop = fBot - fSlopeH * Math.min(0.88, volFrac);
+        const tSlope = (fBot - flTop) / Math.max(1, fSlopeH);
+        const flHalfW = (fBaseW * 0.5) * (1 - tSlope) + (fNeckW * 0.5) * tSlope;
+
+        // Falling drop
+        if (st.running && st.vol < 50) {
+          const dy = tipBot + st.dropY * Math.max(12, flTop - tipBot);
+          ctx.fillStyle = '#0072b2';
+          ctx.beginPath();
+          ctx.ellipse(cx, dy, 3.2, 5, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Flask liquid
+        ctx.fillStyle = ind.rgba;
+        ctx.beginPath();
+        ctx.moveTo(cx - flHalfW, flTop);
+        ctx.lineTo(cx + flHalfW, flTop);
+        ctx.lineTo(cx + fBaseW * 0.5, fBot - 8);
+        ctx.quadraticCurveTo(cx + fBaseW * 0.5, fBot, cx + fBaseW * 0.5 - 10, fBot);
+        ctx.lineTo(cx - fBaseW * 0.5 + 10, fBot);
+        ctx.quadraticCurveTo(cx - fBaseW * 0.5, fBot, cx - fBaseW * 0.5, fBot - 8);
+        ctx.closePath();
+        ctx.fill();
+
+        // Ripple on drop impact
+        if (st.ripple > 0) {
+          ctx.strokeStyle = `rgba(255,255,255,${(st.ripple * 0.85).toFixed(2)})`;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.ellipse(cx, flTop, (1 - st.ripple) * flHalfW * 0.65, 3, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Flask glass outline
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx - fNeckW * 0.5, fTop);
+        ctx.lineTo(cx - fNeckW * 0.5, fNeckBot);
+        ctx.lineTo(cx - fBaseW * 0.5, fBot - 8);
+        ctx.quadraticCurveTo(cx - fBaseW * 0.5, fBot, cx - fBaseW * 0.5 + 10, fBot);
+        ctx.lineTo(cx + fBaseW * 0.5 - 10, fBot);
+        ctx.quadraticCurveTo(cx + fBaseW * 0.5, fBot, cx + fBaseW * 0.5, fBot - 8);
+        ctx.lineTo(cx + fNeckW * 0.5, fNeckBot);
+        ctx.lineTo(cx + fNeckW * 0.5, fTop);
+        ctx.stroke();
+
+        // pH badge inside/beside flask
+        ctx.fillStyle = '#111111';
+        ctx.font = '700 15px ui-monospace, Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`pH ${fmt(pH, 2)}`, cx, (flTop + fBot) * 0.52);
+
+        // Indicator caption under flask
+        ctx.font = '600 10px system-ui, sans-serif';
+        ctx.fillStyle = '#525252';
+        ctx.fillText(ind.label, cx, h - 10);
+
+        // --- Right: pH(V) titration curve ---
+        const gx0 = splitX + 56;
+        const gx1 = w - 26;
+        const gy0 = 46;
+        const gy1 = h - 48;
+        const gw = Math.max(80, gx1 - gx0);
+        const gh = Math.max(80, gy1 - gy0);
+        const toX = (v) => gx0 + (v / 50) * gw;
+        const toY = (val) => gy1 - (val / 14) * gh;
+
+        ctx.fillStyle = '#111111';
+        ctx.font = '700 14px system-ui, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText('Titrálási görbe — pH(V)', gx0, 14);
+
+        // Indicator transition band
+        const byTop = toY(ind.band[1]);
+        const byBot = toY(ind.band[0]);
+        ctx.fillStyle = st.ind === 'phen'
+          ? 'rgba(204,121,167,0.20)'
+          : st.ind === 'methyl'
+            ? 'rgba(230,159,0,0.22)'
+            : 'rgba(0,158,115,0.14)';
+        ctx.fillRect(gx0, byTop, gw, Math.max(2, byBot - byTop));
+        ctx.fillStyle = '#525252';
+        ctx.font = '600 10px system-ui, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(`Átcsapási sáv: ${fmt(ind.band[0], 1)}–${fmt(ind.band[1], 1)}`, gx1 - 4, byTop - 3);
+
+        // Grid
+        ctx.strokeStyle = '#e5e5e5';
+        ctx.lineWidth = 1;
+        ctx.font = '600 11px ui-monospace, Consolas, monospace';
+        ctx.fillStyle = '#525252';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        for (let yv = 0; yv <= 14; yv += 2) {
+          const py = toY(yv);
+          ctx.beginPath();
+          ctx.moveTo(gx0, py);
+          ctx.lineTo(gx1, py);
+          ctx.stroke();
+          ctx.fillText(String(yv), gx0 - 8, py);
+        }
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        for (let xv = 0; xv <= 50; xv += 10) {
+          const px = toX(xv);
+          ctx.beginPath();
+          ctx.moveTo(px, gy0);
+          ctx.lineTo(px, gy1);
+          ctx.stroke();
+          ctx.fillText(`${xv}`, px, gy1 + 8);
+        }
+
+        // Neutral pH=7 reference line
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = '#009e73';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(gx0, toY(7));
+        ctx.lineTo(gx1, toY(7));
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Axes
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(gx0, gy0);
+        ctx.lineTo(gx0, gy1);
+        ctx.lineTo(gx1, gy1);
+        ctx.stroke();
+
+        // Axis labels
+        ctx.fillStyle = '#111111';
+        ctx.font = '600 12px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText('Hozzáadott NaOH térfogat, V (mL)', (gx0 + gx1) / 2, h - 8);
+        ctx.save();
+        ctx.translate(splitX + 18, (gy0 + gy1) / 2);
+        ctx.rotate(-Math.PI / 2);
+        ctx.textBaseline = 'top';
+        ctx.fillText('pH', 0, 0);
+        ctx.restore();
+
+        // Ghost comparison curve for the other acid
+        const otherAcid = st.acid === 'strong' ? 'weak' : 'strong';
+        ctx.save();
+        ctx.strokeStyle = '#a1a1aa';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        for (let i = 0; i <= 200; i++) {
+          const v = (i / 200) * 50;
+          const pv = computeTitrationPH(otherAcid, st.conc, V_ACID_ML, st.conc, v);
+          if (i === 0) ctx.moveTo(toX(v), toY(pv)); else ctx.lineTo(toX(v), toY(pv));
+        }
+        ctx.stroke();
+        ctx.restore();
+
+        // Active titration curve
+        ctx.strokeStyle = '#0072b2';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        for (let i = 0; i <= 250; i++) {
+          const v = (i / 250) * 50;
+          const pv = computeTitrationPH(st.acid, st.conc, V_ACID_ML, st.conc, v);
+          if (i === 0) ctx.moveTo(toX(v), toY(pv)); else ctx.lineTo(toX(v), toY(pv));
+        }
+        ctx.stroke();
+
+        // Equivalence point marker
+        const pH_eq = computeTitrationPH(st.acid, st.conc, V_ACID_ML, st.conc, V_ACID_ML);
+        const eqX = toX(V_ACID_ML);
+        const eqY = toY(pH_eq);
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = '#d55e00';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(eqX, gy1);
+        ctx.lineTo(eqX, eqY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#d55e00';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(eqX, eqY, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#d55e00';
+        ctx.font = '700 11px system-ui, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`Vₑq = 25 mL (pH ${fmt(pH_eq, 2)})`, eqX + 10, eqY);
+
+        // Live point marker
+        const curX = toX(st.vol);
+        const curY = toY(pH);
+        ctx.fillStyle = ind.rgba;
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(curX, curY, 7.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Small legend top-left inside plot
+        ctx.font = '600 11px system-ui, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = '#0072b2';
+        ctx.fillText(st.acid === 'strong' ? '— HCl (erős sav)' : '— Ecetsav (gyenge sav)', gx0 + 10, gy0 + 8);
+        ctx.fillStyle = '#737373';
+        ctx.fillText(otherAcid === 'strong' ? '--- HCl (összehasonlítás)' : '--- Ecetsav (összehasonlítás)', gx0 + 10, gy0 + 24);
+
+        updateReadouts(pH);
+      }
+
+      bindSlider('sVol', 'vVol', (v) => `${fmt(v, 1)} mL`, (v) => { st.vol = v; draw(); });
+      bindSlider('sConc', 'vConc', (v) => `${fmt(v, 2)} mol/dm³`, (v) => { st.conc = v; draw(); });
+
+      [['modeStrong', 'strong'], ['modeWeak', 'weak']].forEach(([id, mode]) => {
+        $(id).addEventListener('click', () => {
+          st.acid = mode;
+          $('modeStrong').classList.toggle('active', mode === 'strong');
+          $('modeWeak').classList.toggle('active', mode === 'weak');
+          draw();
+        });
+      });
+
+      [['indPhen', 'phen'], ['indMethyl', 'methyl'], ['indUniv', 'univ']].forEach(([id, key]) => {
+        $(id).addEventListener('click', () => {
+          st.ind = key;
+          ['indPhen', 'indMethyl', 'indUniv'].forEach((bid) => $(bid).classList.toggle('active', bid === id));
+          draw();
+        });
+      });
+
+      const togglePlay = () => {
+        if (!st.running && st.vol >= 50) { st.vol = 0; $('sVol').value = 0; $('vVol').textContent = '0,0 mL'; updateSliderFill($('sVol')); }
+        st.running = !st.running;
+        $('playBtn').textContent = st.running ? 'Szünet' : 'Csepegtetés';
+        draw();
+      };
+      const resetAll = () => {
+        st.running = false;
+        st.vol = 0;
+        st.dropY = 0;
+        st.ripple = 0;
+        $('sVol').value = 0;
+        $('vVol').textContent = '0,0 mL';
+        updateSliderFill($('sVol'));
+        $('playBtn').textContent = 'Csepegtetés';
+        draw();
+      };
+      $('playBtn').addEventListener('click', togglePlay);
+      $('resetBtn').addEventListener('click', resetAll);
+      bindShortcuts({ onPlay: togglePlay, onReset: resetAll });
+
+      let last = 0;
+      function tick(ts) {
+        if (!last) last = ts;
+        const dt = Math.min(0.05, (ts - last) / 1000);
+        last = ts;
+        if (st.ripple > 0) st.ripple = Math.max(0, st.ripple - dt * 2.2);
+        if (st.running) {
+          st.dropY += dt * 2.6;
+          if (st.dropY >= 1) {
+            st.dropY = 0;
+            st.ripple = 1;
+            st.vol = Math.min(50, Math.round((st.vol + 0.4) * 5) / 5);
+            $('sVol').value = st.vol;
+            $('vVol').textContent = `${fmt(st.vol, 1)} mL`;
+            updateSliderFill($('sVol'));
+            if (st.vol >= 50) {
+              st.running = false;
+              $('playBtn').textContent = 'Csepegtetés';
+            }
+          }
+          draw();
+        } else if (st.ripple > 0) {
+          draw();
+        }
+        requestAnimationFrame(tick);
+      }
+
+      window.addEventListener('resize', draw);
+      draw();
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>

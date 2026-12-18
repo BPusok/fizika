@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Egyszerű gépek: emelő és csiga — Fizika</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Egyszerű gépek: emelő és csiga</h1>
+    <div class="toolbar">
+      <button type="button" id="modeLever" class="active">Kétoldalú emelő</button>
+      <button type="button" id="modePulley">Csigasor</button>
+      <button type="button" id="fsBtn" title="Teljes képernyő (F)">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv"></canvas>
+        <div class="overlay-hint" id="hint">Hasonlítsd össze a narancssárga Teher és a zöld Erő nyilat!</div>
+      </div>
+      <div class="readouts">
+        <div class="stat"><span class="label">Teher (láda)</span><strong id="oLoad">400 N</strong></div>
+        <div class="stat"><span class="label">Szükséges erő</span><strong id="oEffort">200 N</strong></div>
+        <div class="stat"><span class="label">Erőmegtakarítás</span><strong id="oSaving">2×</strong></div>
+        <div class="stat"><span class="label">Húzási út</span><strong id="oPull">2,0 m</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" id="playBtn" class="primary">Emelés</button>
+        <button type="button" id="resetBtn">Újra</button>
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="sLoad"><span class="dot" style="background:var(--c-orange)"></span>Láda súlya</label>
+          <span class="val" id="vLoad">400 N</span>
+        </div>
+        <input type="range" id="sLoad" min="100" max="600" step="20" value="400">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="sRatio"><span class="dot" style="background:var(--c-green)"></span><span id="lRatio">Erőkar / Kötélágak</span></label>
+          <span class="val" id="vRatio">2×</span>
+        </div>
+        <input type="range" id="sRatio" min="1" max="4" step="1" value="2">
+      </div>
+
+      <div class="control">
+        <div class="control-head">
+          <label for="sLift"><span class="dot" style="background:var(--c-blue)"></span>Emelés (%)</label>
+          <span class="val" id="vLift">0%</span>
+        </div>
+        <input type="range" id="sLift" min="0" max="100" step="1" value="0">
+      </div>
+
+      <details open>
+        <summary>👀 Mit figyelsz meg?</summary>
+        <div class="formulas">
+          <div>• Az egyszerű gép <span class="c-green">csökkenti a szükséges erőt</span>, ezért könnyebb felemelni a nehéz ládát.</div>
+          <div>• <strong>Semmit nem adnak ingyen!</strong> Ha <span class="c-green">fele</span> akkora erő elég, <span class="c-blue">kétszer</span> hosszabb úton kell húzni.</div>
+          <div>• A 4 kötélágas csigasorral a <strong>400 N</strong>-os ládát mindössze <strong>100 N</strong>-nal emelheted!</div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>Szóköz</strong> emelés / szünet · <strong>R</strong> újra · <strong>S</strong> kép mentése · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      // --- Pure mechanics ---
+      // Ideal lever or pulley block with mechanical advantage `ratio`
+      function calcMachine(mode, loadN, ratio, liftH) {
+        const saving = Math.max(1, ratio);
+        const effortN = loadN / saving;
+        const pullDist = liftH * saving;
+        const work = loadN * liftH;
+        return { mode, effortN, pullDist, work, saving };
+      }
+
+      function selfTest() {
+        const p4 = calcMachine('pulley', 400, 4, 1);
+        console.assert(p4.effortN === 100, '4-rope pulley must reduce 400 N to 100 N');
+        console.assert(p4.pullDist === 4, '4-rope pulley must require 4x pull distance');
+        console.assert(Math.abs(p4.effortN * p4.pullDist - 400 * 1) < 1e-9, 'Work must be conserved');
+
+        const l2 = calcMachine('lever', 300, 2, 0.5);
+        console.assert(l2.effortN === 150 && l2.pullDist === 1, '2x lever halves force and doubles distance');
+      }
+      selfTest();
+
+      // --- DOM ---
+      const { $, fmt, setupCanvas, drawArrow, bindSlider, updateSliderFill, bindShortcuts } = window.Phys;
+      const cv = $('cv');
+
+      const st = {
+        mode: 'lever',
+        load: 400,
+        ratio: 2,
+        liftPct: 0,
+        running: false,
+        animDir: 1
+      };
+
+      const BASE_LIFT_M = 1.0;
+
+      function drawChest(ctx, cx, bottomY, s, label) {
+        ctx.save();
+        ctx.translate(cx, bottomY);
+        const w = s * 1.18;
+        const h = s * 0.85;
+        // Body
+        ctx.fillStyle = '#e69f00';
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.roundRect(-w / 2, -h, w, h, 6); ctx.fill(); ctx.stroke();
+        // Lid strap
+        ctx.fillStyle = '#b9770e';
+        ctx.fillRect(-w / 2 + 2, -h + 2, w - 4, h * 0.28);
+        ctx.strokeRect(-w / 2, -h, w, h * 0.3);
+        // Metal clasp
+        ctx.fillStyle = '#f5f5f5';
+        ctx.fillRect(-8, -h * 0.78, 16, 16);
+        ctx.strokeRect(-8, -h * 0.78, 16, 16);
+        ctx.fillStyle = '#111111';
+        ctx.font = 'bold 12px ui-monospace, SFMono-Regular, Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(label, 0, -h * 0.22);
+        ctx.restore();
+      }
+
+      function drawPathMeters(ctx, x, topY, maxH, liftM, pullM) {
+        const barW = 24;
+        const maxM = Math.max(4, pullM);
+        const liftH = Math.max(4, (liftM / maxM) * maxH);
+        const pullH = Math.max(4, (pullM / maxM) * maxH);
+        const baseY = topY + maxH;
+
+        ctx.save();
+        ctx.font = 'bold 12px system-ui, sans-serif';
+        ctx.fillStyle = '#111111';
+        ctx.textAlign = 'left';
+        ctx.fillText('Megtett út', x, topY - 14);
+
+        ctx.strokeStyle = '#d4d4d4';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(x - 6, baseY); ctx.lineTo(x + barW * 2 + 34, baseY); ctx.stroke();
+
+        // Lift bar
+        ctx.fillStyle = '#d55e00';
+        ctx.beginPath(); ctx.roundRect(x, baseY - liftH, barW, liftH, [4, 4, 0, 0]); ctx.fill();
+        ctx.strokeStyle = '#111111'; ctx.lineWidth = 1.5; ctx.stroke();
+
+        // Pull bar
+        const px = x + barW + 24;
+        ctx.fillStyle = '#0072b2';
+        ctx.beginPath(); ctx.roundRect(px, baseY - pullH, barW, pullH, [4, 4, 0, 0]); ctx.fill();
+        ctx.stroke();
+
+        ctx.font = '600 11px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#111111';
+        ctx.fillText('Láda', x + barW / 2, baseY + 16);
+        ctx.fillText(`${fmt(liftM, 1)} m`, x + barW / 2, baseY + 31);
+        ctx.fillText('Kéz', px + barW / 2, baseY + 16);
+        ctx.fillText(`${fmt(pullM, 1)} m`, px + barW / 2, baseY + 31);
+        ctx.restore();
+      }
+
+      function drawLever(ctx, w, h, m) {
+        const areaW = w * 0.68;
+        const groundY = h * 0.8;
+        const cx = Math.max(120, areaW * 0.45);
+        const plankLen = Math.min(areaW * 0.8, 420);
+        const loadArm = plankLen / (1 + st.ratio);
+        const effArm = plankLen - loadArm;
+
+        // Fulcrum position keeps plank balanced horizontally inside view
+        const fulcX = cx - plankLen * 0.5 + loadArm;
+        const fulcH = Math.min(h * 0.24, 96);
+        const fulcY = groundY - fulcH;
+
+        // Angle swings from tilted-down-left to lifted-left as liftPct goes 0 -> 100
+        const maxAng = Math.min(0.32, 0.75 / st.ratio);
+        const ang = -maxAng + (st.liftPct / 100) * (maxAng * 2);
+
+        const lx = fulcX - Math.cos(ang) * loadArm;
+        const ly = fulcY - Math.sin(ang) * loadArm;
+        const ex = fulcX + Math.cos(ang) * effArm;
+        const ey = fulcY + Math.sin(ang) * effArm;
+
+        // Ground
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(24, groundY); ctx.lineTo(areaW, groundY); ctx.stroke();
+
+        // Fulcrum triangle
+        ctx.fillStyle = '#0072b2';
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(fulcX, fulcY);
+        ctx.lineTo(fulcX - 28, groundY);
+        ctx.lineTo(fulcX + 28, groundY);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+
+        // Seesaw plank
+        ctx.save();
+        ctx.translate(fulcX, fulcY);
+        ctx.rotate(ang);
+        ctx.fillStyle = '#b9770e';
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.roundRect(-loadArm - 12, -8, plankLen + 24, 16, 6);
+        ctx.fill(); ctx.stroke();
+        // Arm tick marks
+        ctx.fillStyle = '#111111';
+        ctx.font = '600 12px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('1 rész', -loadArm * 0.5, 24);
+        ctx.fillText(`${st.ratio} rész`, effArm * 0.5, 24);
+        ctx.restore();
+
+        // Load chest
+        const chestSize = 46 + (st.load - 100) / 500 * 18;
+        drawChest(ctx, lx, ly - 6, chestSize, `${st.load} N`);
+
+        // Force arrows (scaled cleanly)
+        const arrowScale = 0.17;
+        const loadLen = Math.max(24, st.load * arrowScale);
+        const effLen = Math.max(18, m.effortN * arrowScale);
+        drawArrow(ctx, lx, ly - chestSize * 0.9, lx, ly - chestSize * 0.9 + loadLen * 0.55, '#d55e00', `Teher: ${st.load} N`, 3.5);
+        drawArrow(ctx, ex, ey + 6, ex, ey + 6 + effLen, '#009e73', `Erő: ${fmt(m.effortN, 0)} N`, 3.5);
+
+        // Effort handle circle
+        ctx.fillStyle = '#009e73';
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(ex, ey - 10, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+        // Distance meter on right
+        const curLift = (st.liftPct / 100) * BASE_LIFT_M;
+        const curPull = curLift * st.ratio;
+        drawPathMeters(ctx, Math.max(areaW + 24, w * 0.78), h * 0.2, Math.min(h * 0.52, 200), curLift, curPull);
+      }
+
+      function drawPulley(ctx, w, h, m) {
+        const areaW = w * 0.72;
+        const beamY = 46;
+        const cx = Math.max(150, areaW * 0.44);
+        const groundY = h * 0.86;
+        const r = 18;
+
+        // Lift motion in pixels
+        const maxLiftPx = Math.min(h * 0.34, 145);
+        const liftPx = (st.liftPct / 100) * maxLiftPx;
+        const chestSize = 48 + (st.load - 100) / 500 * 16;
+        const chestBotY = groundY - liftPx;
+        const lowerBlockY = chestBotY - chestSize * 0.85 - 24;
+        const upperBlockY = beamY + 34;
+
+        // Overhead support beam
+        ctx.fillStyle = '#b9770e';
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 2.5;
+        ctx.fillRect(cx - 110, beamY - 12, 220, 16);
+        ctx.strokeRect(cx - 110, beamY - 12, 220, 16);
+
+        // Ground line
+        ctx.strokeStyle = '#d4d4d4';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(24, groundY); ctx.lineTo(areaW, groundY); ctx.stroke();
+
+        // Supporting rope strands (exact count = st.ratio)
+        const nStrands = st.ratio;
+        const spread = Math.min(76, 16 * nStrands);
+        const strandX = (i) => nStrands === 1 ? cx : (cx - spread * 0.5 + (i / (nStrands - 1)) * spread);
+
+        ctx.save();
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 2.6;
+        for (let i = 0; i < nStrands; i++) {
+          const sx = strandX(i);
+          ctx.beginPath();
+          ctx.moveTo(sx, upperBlockY);
+          ctx.lineTo(sx, lowerBlockY);
+          ctx.stroke();
+        }
+        // Free pulling rope going over outer right upper sheave
+        const pullX = cx + spread * 0.5 + 48;
+        const handleY = Math.min(groundY - 14, upperBlockY + 55 + (st.liftPct / 100) * Math.min(180, maxLiftPx * (0.45 + 0.16 * st.ratio)));
+        ctx.strokeStyle = '#009e73';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(strandX(nStrands - 1), upperBlockY);
+        ctx.quadraticCurveTo(pullX, upperBlockY - 18, pullX, upperBlockY + 6);
+        ctx.lineTo(pullX, handleY);
+        ctx.stroke();
+        ctx.restore();
+
+        // Draw fixed upper sheaves
+        ctx.fillStyle = '#0072b2';
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 2;
+        const upperCount = Math.max(1, Math.ceil(nStrands / 2));
+        for (let i = 0; i < upperCount; i++) {
+          const ux = upperCount === 1 ? cx : cx + (i - (upperCount - 1) / 2) * 26;
+          ctx.beginPath(); ctx.arc(ux, upperBlockY, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath(); ctx.arc(ux, upperBlockY, 5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#0072b2';
+        }
+        // Tie upper block to beam
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(cx, beamY + 4); ctx.lineTo(cx, upperBlockY - r); ctx.stroke();
+
+        // Movable lower sheaves (only for ratio >= 2)
+        if (nStrands >= 2) {
+          const lowerCount = Math.max(1, Math.floor(nStrands / 2));
+          ctx.fillStyle = '#56b4e9';
+          for (let i = 0; i < lowerCount; i++) {
+            const lx = lowerCount === 1 ? cx : cx + (i - (lowerCount - 1) / 2) * 26;
+            ctx.beginPath(); ctx.arc(lx, lowerBlockY, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath(); ctx.arc(lx, lowerBlockY, 5, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#56b4e9';
+          }
+          ctx.beginPath(); ctx.moveTo(cx, lowerBlockY + r); ctx.lineTo(cx, chestBotY - chestSize * 0.85); ctx.stroke();
+        } else {
+          ctx.beginPath(); ctx.moveTo(strandX(0), lowerBlockY); ctx.lineTo(cx, chestBotY - chestSize * 0.85); ctx.stroke();
+        }
+
+        // Load chest
+        drawChest(ctx, cx, chestBotY, chestSize, `${st.load} N`);
+
+        // Rope strand badge
+        ctx.fillStyle = '#111111';
+        ctx.font = 'bold 12px system-ui, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(`${nStrands} kötélág`, cx - spread * 0.5 - 16, (upperBlockY + lowerBlockY) * 0.5 + 4);
+
+        // Pulling handle + green force arrow
+        ctx.fillStyle = '#009e73';
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(pullX, handleY, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+        const arrowScale = 0.16;
+        drawArrow(ctx, pullX, handleY + 12, pullX, handleY + 12 + Math.max(20, m.effortN * arrowScale), '#009e73', `Erő: ${fmt(m.effortN, 0)} N`, 3.5);
+        drawArrow(ctx, cx - chestSize * 0.85, chestBotY - chestSize * 0.7, cx - chestSize * 0.85, chestBotY - chestSize * 0.7 + Math.max(24, st.load * arrowScale * 0.75), '#d55e00', `Teher`, 3.5);
+
+        // Distance meter on right
+        const curLift = (st.liftPct / 100) * BASE_LIFT_M;
+        const curPull = curLift * st.ratio;
+        drawPathMeters(ctx, Math.max(areaW + 24, w * 0.78), h * 0.2, Math.min(h * 0.52, 200), curLift, curPull);
+      }
+
+      function draw() {
+        const { ctx, w, h } = setupCanvas(cv);
+        ctx.clearRect(0, 0, w, h);
+
+        const m = calcMachine(st.mode, st.load, st.ratio, BASE_LIFT_M);
+        if (st.mode === 'lever') drawLever(ctx, w, h, m);
+        else drawPulley(ctx, w, h, m);
+
+        $('oLoad').textContent = `${st.load} N`;
+        $('oEffort').textContent = `${fmt(m.effortN, 0)} N`;
+        $('oSaving').textContent = `${m.saving}×`;
+        $('oPull').textContent = `${fmt(m.pullDist, 1)} m`;
+      }
+
+      function setMode(mode) {
+        st.mode = mode;
+        $('modeLever').classList.toggle('active', mode === 'lever');
+        $('modePulley').classList.toggle('active', mode === 'pulley');
+        $('lRatio').textContent = mode === 'lever' ? 'Erőkar aránya' : 'Kötélágak száma';
+        $('vRatio').textContent = mode === 'lever' ? `${st.ratio}×` : `${st.ratio} ág`;
+        draw();
+      }
+
+      $('modeLever').addEventListener('click', () => setMode('lever'));
+      $('modePulley').addEventListener('click', () => setMode('pulley'));
+
+      bindSlider('sLoad', 'vLoad', (v) => `${Math.round(v)} N`, (v) => { st.load = v; draw(); });
+      bindSlider('sRatio', 'vRatio', (v) => st.mode === 'lever' ? `${Math.round(v)}×` : `${Math.round(v)} ág`, (v) => { st.ratio = Math.round(v); draw(); });
+      bindSlider('sLift', 'vLift', (v) => `${Math.round(v)}%`, (v) => { st.liftPct = v; draw(); });
+
+      const togglePlay = () => {
+        st.running = !st.running;
+        $('playBtn').textContent = st.running ? 'Szünet' : 'Emelés';
+      };
+
+      const resetAll = () => {
+        st.running = false;
+        st.load = 400;
+        st.ratio = 2;
+        st.liftPct = 0;
+        st.animDir = 1;
+        $('sLoad').value = 400;
+        $('sRatio').value = 2;
+        $('sLift').value = 0;
+        $('vLoad').textContent = '400 N';
+        $('vRatio').textContent = st.mode === 'lever' ? '2×' : '2 ág';
+        $('vLift').textContent = '0%';
+        $('playBtn').textContent = 'Emelés';
+        updateSliderFill($('sLoad'));
+        updateSliderFill($('sRatio'));
+        updateSliderFill($('sLift'));
+        draw();
+      };
+
+      $('playBtn').addEventListener('click', togglePlay);
+      $('resetBtn').addEventListener('click', resetAll);
+      bindShortcuts({ onPlay: togglePlay, onReset: resetAll });
+
+      let last = 0;
+      function tick(ts) {
+        if (!last) last = ts;
+        const dt = Math.min(0.05, (ts - last) / 1000);
+        last = ts;
+        if (st.running) {
+          st.liftPct += st.animDir * dt * 36;
+          if (st.liftPct >= 100) { st.liftPct = 100; st.animDir = -1; }
+          if (st.liftPct <= 0) { st.liftPct = 0; st.animDir = 1; }
+          $('sLift').value = Math.round(st.liftPct);
+          $('vLift').textContent = `${Math.round(st.liftPct)}%`;
+          updateSliderFill($('sLift'));
+          draw();
+        }
+        requestAnimationFrame(tick);
+      }
+
+      window.addEventListener('resize', draw);
+      setMode('lever');
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>

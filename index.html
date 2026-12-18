@@ -4,14 +4,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Fizika, Kémia, Matematika és Geometria – Interaktív bemutatók</title>
+  <title>Fizika, Kémia, Matematika és Geometria – Interaktív szertár</title>
   <meta name="description"
-    content="44 interaktív fizika, kémia, matematika és 3D geometria szimuláció kivetítőre, táblára és mobilra – telepítés nélkül.">
+    content="52 interaktív fizika, kémia, matematika és 3D geometria szimuláció kivetítőre, táblára és mobilra – internet nélkül is.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://fizikaszertar.hu/">
   <meta property="og:title" content="Fizika, Kémia, Matematika és Geometria – Interaktív szertár">
   <meta property="og:description"
-    content="44 interaktív szimuláció (fizika, kémia, matematika, 3D geometria és érettségi labor) – fizikaszertar.hu">
+    content="52 interaktív szimuláció (5–12. évfolyam fizika, kémia, matematika, 3D geometria és érettségi labor) – fizikaszertar.hu">
   <meta property="og:image" content="https://fizikaszertar.hu/assets/social-preview.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://fizikaszertar.hu/assets/social-preview.png">
@@ -28,7 +28,7 @@
         <div>
           <span class="brand-pill">fizikaszertar.hu</span>
           <h1>Fizika, Kémia, Matematika és Geometria</h1>
-          <p>44 interaktív órai bemutató témakörönként, telepítés és internet nélkül.</p>
+          <p>52 interaktív órai bemutató témakör és évfolyam szerint, telepítés és internet nélkül.</p>
         </div>
       </div>
       <button type="button" class="fbtn" id="themeBtn" title="Téma: Automatikus (eszköz szerint) – kattints a váltáshoz">◐ Auto</button>
@@ -45,6 +45,14 @@
     <button type="button" class="fbtn" data-cat="math">Matematika</button>
     <button type="button" class="fbtn" data-cat="geo">Geometria</button>
     <span class="sep"></span>
+    <select id="gradeFilter" class="grade-select" aria-label="Évfolyam szűrő">
+      <option value="all">Minden évfolyam</option>
+      <option value="5-7">5–7. osztály (Alapozó)</option>
+      <option value="8">8. osztály</option>
+      <option value="9">9. osztály</option>
+      <option value="10">10. osztály</option>
+      <option value="11-12">11–12. osztály</option>
+    </select>
     <button type="button" class="fbtn" id="emeltBtn">Emelt</button>
     <button type="button" class="fbtn" id="favBtn">★ Kedvencek</button>
     <input type="search" id="search" placeholder="Keresés (pl. ohm, kúp)..." aria-label="Keresés">
@@ -52,70 +60,20 @@
 
   <main class="grid" id="grid"></main>
 
+  <script src="js/demos-data.js"></script>
   <script src="js/core.js"></script>
   <script>
     (function () {
       'use strict';
 
-      const DEMOS = [
-        { file: 'demos/9-ferde-hajitas.html', cat: 'mech', topic: 'Mechanika', level: 'közép', title: 'Ferde hajítás', desc: 'Kezdősebesség, szög, magasság, bolygók gravitációja, légellenállás és Tippelj! mód.' },
-        { file: 'demos/9-utkozes.html', cat: 'mech', topic: 'Mechanika', level: 'közép', title: 'Ütközés-szimulátor', desc: 'Rugalmas és rugalmatlan ütközések, lendület- és mozgásienergia-mérleg.' },
-        { file: 'demos/9-lejto-surlodas.html', cat: 'mech', topic: 'Mechanika', level: 'közép', title: 'Lejtő és súrlódás', desc: 'Tapadási és csúszási súrlódás, erővektorok felbontása és gyorsulás.' },
-        { file: 'demos/9-forgatonyomatek.html', cat: 'mech', topic: 'Statika', level: 'közép', title: 'Forgatónyomaték és egyensúly', desc: 'Interaktív mérleghinta súlyokkal, erőkarok és nyomatéki egyensúly.' },
-        { file: 'demos/9-pid-inga.html', cat: 'mech', topic: 'Dinamika', level: 'emelt', title: 'Inverz inga – PID szabályozás', desc: 'P, I, D tagok élő hangolása és lökés-teszt egyensúlyozó ingán.' },
-        { file: 'demos/10-arkhimedesz.html', cat: 'mech', topic: 'Folyadékok', level: 'közép', title: 'Arkhimédész-törvény', desc: 'Úszás, lebegés, süllyedés; sűrűség, felhajtóerő és vízszint-emelkedés.' },
-        { file: 'demos/12-labor-fonalinga.html', cat: 'mech', topic: 'Virtuális labor', level: 'labor', title: 'g mérése fonálingával', desc: 'Érettségi mérés: 10 lengés mérése mérési zajjal, táblázat és T²–l egyenes illesztés.' },
-
-        { file: 'demos/10-gaztorvenyek.html', cat: 'thermo', topic: 'Hőtan', level: 'közép', title: 'Ideális gáz és p–V diagram', desc: 'Részecskeszimuláció mozgó dugattyúval, izoterm, izobár és izochor folyamatok.' },
-        { file: 'demos/10-rezges-rezonancia.html', cat: 'thermo', topic: 'Rezgések', level: 'közép', title: 'Rezgések és rezonancia', desc: 'Csillapított és kényszerrezgés, élő x(t) görbe és rezonanciagörbe.' },
-        { file: 'demos/10-doppler.html', cat: 'thermo', topic: 'Hangtan', level: 'emelt', title: 'Doppler-effektus', desc: 'Mozgó hangforrás hullámfrontjai, frekvenciaeltolódás és Mach-kúp.' },
-        { file: 'demos/10-allohullam.html', cat: 'thermo', topic: 'Hullámok', level: 'közép', title: 'Állóhullámok', desc: 'Felharmonikusok húron, csomópontok, duzzadóhelyek és haladó hullám komponensek.' },
-        { file: 'demos/10-kalorimetria.html', cat: 'thermo', topic: 'Hőtan', level: 'közép', title: 'Kalorimetria és halmazállapot', desc: 'Melegítési görbe T(Q), olvadás és forrás latens hője (Q = c·m·ΔT), jég → víz → gőz animáció.' },
-        { file: 'demos/11-hullamkad.html', cat: 'thermo', topic: 'Hullámok', level: 'emelt', title: '2D hullámkád', desc: 'Két pontforrás, egy rés és kettős rés interferenciája, csomóvonalak és útkülönbség-szonda.' },
-
-        { file: 'demos/8-aramkor.html', cat: 'em', topic: 'Elektromosság', level: 'közép', title: 'Soros és párhuzamos áramkör', desc: 'Ohm-törvény, izzók fényereje, áramerősség-pontok és kiégett izzó teszt.' },
-        { file: 'demos/11-elektromos-ter.html', cat: 'em', topic: 'Elektrosztatika', level: 'közép', title: 'Elektromos erőtér', desc: 'Töltések elhelyezése, erővonalak, térerősség-vektorok és próbatöltés.' },
-        { file: 'demos/11-lorentz-ero.html', cat: 'em', topic: 'Mágnesesség', level: 'emelt', title: 'Lorentz-erő', desc: 'Töltött részecske homogén mágneses térben: körpálya, sugár és erővektor.' },
-        { file: 'demos/11-rlc-kor.html', cat: 'em', topic: 'Váltakozó áram', level: 'emelt', title: 'Soros RLC kör és fázisábra', desc: 'Forgó fázisvektorok (U_R, U_L, U_C), fázistolás φ, u(t)/i(t) hullámok és rezonanciagörbe.' },
-
-        { file: 'demos/8-optikai-pad.html', cat: 'modern', topic: 'Optika', level: 'közép', title: 'Optikai pad', desc: 'Gyűjtőlencse, szórólencse és homorú tükör sugármenete, valódi és látszólagos kép.' },
-        { file: 'demos/11-fenytores-prizma.html', cat: 'modern', topic: 'Optika', level: 'közép', title: 'Fénytörés, teljes visszaverődés és prizma', desc: 'Snellius–Descartes-törvény, határszög, optikai szál és fehér fény prizmás színbontása.' },
-        { file: 'demos/11-kettos-res.html', cat: 'modern', topic: 'Hullámoptika', level: 'emelt', title: 'Kettős rés és optikai rács', desc: 'Hullámhossz-függő interferenciakép, ernyőcsíkok és intenzitásgörbe.' },
-        { file: 'demos/11-fotoeffektus.html', cat: 'modern', topic: 'Atomfizika', level: 'közép', title: 'Fotoeffektus', desc: 'Fotonenergia, kilépési munka, küszöbhullámhossz és kilépő elektronok.' },
-        { file: 'demos/11-radioaktiv-bomlas.html', cat: 'modern', topic: 'Magfizika', level: 'közép', title: 'Radioaktív bomlás', desc: 'Sztochasztikus bomlási rács és az elméleti exponenciális görbe összehasonlítása.' },
-        { file: 'demos/11-relativitas.html', cat: 'modern', topic: 'Relativitás', level: 'emelt', title: 'Speciális relativitás (fényóra)', desc: 'Idődilatáció fényórával, hosszkontrakció és Lorentz-faktor.' },
-
-        { file: 'demos/8-holdfazisok.html', cat: 'astro', topic: 'Csillagászat', level: 'közép', title: 'Holdfázisok és fogyatkozások', desc: 'Nap–Föld–Hold felülnézet, látható fázisok, nap- és holdfogyatkozás.' },
-        { file: 'demos/9-bolygopalya.html', cat: 'astro', topic: 'Égi mechanika', level: 'közép', title: 'Bolygópálya (Kepler)', desc: 'Kör-, ellipszis- és üstököspályák, Kepler II. egyenlő területek színezve.' },
-
-        { file: 'demos/kem-molekula.html', cat: 'chem', topic: 'Kémia (3D)', level: 'közép', title: 'VSEPR 3D molekulageometria', desc: 'CO₂, BF₃, CH₄, NH₃, H₂O, SF₆ 3D-ben, nemkötő elektronpárok, kötésszög és dipóluspolaritás.' },
-
-        { file: 'demos/mat-abrazolo.html', cat: 'math', topic: 'Analízis', level: 'közép', title: 'Szabad függvényábrázoló', desc: 'Tetszőleges f(x) és g(x) képlet beírása, paraméteres animáció, zérushelyek és metszéspontok.' },
-        { file: 'demos/mat-fuggveny.html', cat: 'math', topic: 'Analízis', level: 'közép', title: 'Függvénytranszformációk', desc: 'Eltolás, nyújtás, tükrözés alapfüggvényeken, zérushelyekkel és Tippelj! móddal.' },
-        { file: 'demos/mat-egysegkor.html', cat: 'math', topic: 'Trigonometria', level: 'közép', title: 'Egységkör és trigonometria', desc: 'Húzható szög az egységkörön, élő sin, cos és tan görbe kivetítéssel.' },
-        { file: 'demos/mat-derivalt.html', cat: 'math', topic: 'Analízis', level: 'emelt', title: 'Derivált és érintő', desc: 'Szelőből érintő (h → 0 animáció), változási sebesség és f\'(x) grafikon.' },
-        { file: 'demos/mat-integral.html', cat: 'math', topic: 'Analízis', level: 'emelt', title: 'Integrál – Riemann-összeg', desc: 'Terület közelítése téglalapokkal és trapézokkal, összeghatár és pontos érték.' },
-        { file: 'demos/mat-taylor-fourier.html', cat: 'math', topic: 'Analízis', level: 'emelt', title: 'Taylor-sor és Fourier-szintézis', desc: 'Maclaurin-polinomok (sin, eˣ, ln(1+x)) és négyszög-/fűrészfog-hullám harmonikus összege.' },
-        { file: 'demos/mat-valoszinuseg.html', cat: 'math', topic: 'Valószínűség', level: 'közép', title: 'Valószínűségszámítás', desc: 'Kockadobás és Galton-deszka: nagy számok törvénye és binomiális eloszlás.' },
-        { file: 'demos/mat-masodfoku.html', cat: 'math', topic: 'Algebra', level: 'közép', title: 'Másodfokú egyenlet és D', desc: 'Parabola, diszkrimináns (D), valós gyökök, csúcspont és Viète-formulák.' },
-        { file: 'demos/mat-sikgeometria.html', cat: 'math', topic: 'Síkgeometria', level: 'közép', title: 'Háromszög és Thalesz-tétel', desc: 'Húzható csúcsok, nevezetes pontok (S, M, O, I), Euler-egyenes és Thalesz-kör.' },
-
-        { file: 'demos/geo-kup.html', cat: 'geo', topic: 'Térgeometria', level: 'közép', title: 'Kúp és csonkakúp (3D)', desc: 'Érintőképernyős 3D forgatás, robbantott ábra, alkotó és 3D palástkiterítés.' },
-        { file: 'demos/geo-henger.html', cat: 'geo', topic: 'Térgeometria', level: 'közép', title: 'Henger (3D)', desc: '3D palástkiterítés téglalappá, robbantott ábra és tengelymetszet-átló.' },
-        { file: 'demos/geo-gula.html', cat: 'geo', topic: 'Térgeometria', level: 'közép', title: 'Gúla és csonkagúla (3D)', desc: '3–6 oldalú szabályos gúla és csonkagúla, 3D hálókiterítés és apotéma.' },
-        { file: 'demos/geo-hasab.html', cat: 'geo', topic: 'Térgeometria', level: 'közép', title: 'Téglatest és kocka (3D)', desc: '3D hálókiterítés, robbantott lapok, lapátló és testátló.' },
-        { file: 'demos/geo-gomb.html', cat: 'geo', topic: 'Térgeometria', level: 'közép', title: 'Gömb és gömbszelet (3D)', desc: 'Szétnyitható gömbszelet, metszőkör (ρ), gömbsüveg és belső sugár-háromszög.' },
-        { file: 'demos/geo-paralelepipedon.html', cat: 'geo', topic: 'Térgeometria', level: 'közép', title: 'Paralelepipedon (3D)', desc: 'Elferdített hasáb, Cavalieri-elv, alap- és dőlésszög, élvektorok és testátló.' },
-        { file: 'demos/geo-gomboc.html', cat: 'geo', topic: 'Érdekesség', level: 'közép', title: 'Gömböc (3D · Érdekesség)', desc: 'Magyar felfedezés: 1 stabil (S) és 1 instabil (U) egyensúlyi pontú test, amely mindig talpra áll.' },
-        { file: 'demos/geo-mobius.html', cat: 'geo', topic: 'Topológia', level: 'közép', title: 'Möbius-szalag (3D)', desc: 'Egyoldalú felület, hangya-bejárás, félcsavarások és középen elvágott szalag.' },
-        { file: 'demos/geo-torusz.html', cat: 'geo', topic: 'Forgástest', level: 'közép', title: 'Tórusz (3D)', desc: 'Nyitható keresztmetszet, Pappus–Guldin-tételek, felszín és térfogat.' }
-      ];
+      const DEMOS = window.FIZIKA_DEMOS || [];
 
       let favs = new Set();
       try { favs = new Set(JSON.parse(localStorage.getItem('fizika_favs') || '[]')); } catch (_) { }
       const saveFavs = () => { try { localStorage.setItem('fizika_favs', JSON.stringify([...favs])); } catch (_) { } };
 
       let activeCat = 'all';
+      let activeGrade = 'all';
       let onlyEmelt = false;
       let onlyFavs = false;
       let query = '';
@@ -134,13 +92,22 @@
       const grid = document.getElementById('grid');
       document.querySelector('[data-cat="all"]').textContent = `Összes (${DEMOS.length})`;
 
+      function matchesGrade(d, g) {
+        if (g === 'all') return true;
+        const gs = Array.isArray(d.grades) ? d.grades : [];
+        if (g === '5-7') return gs.some((x) => x >= 5 && x <= 7);
+        if (g === '11-12') return gs.some((x) => x >= 11);
+        return gs.includes(Number(g));
+      }
+
       function render() {
         const q = query.trim().toLowerCase();
         const list = DEMOS.filter((d) => {
           if (activeCat !== 'all' && d.cat !== activeCat) return false;
+          if (!matchesGrade(d, activeGrade)) return false;
           if (onlyEmelt && d.level !== 'emelt') return false;
           if (onlyFavs && !favs.has(d.file)) return false;
-          if (q && !`${d.title} ${d.topic} ${d.desc}`.toLowerCase().includes(q)) return false;
+          if (q && !`${d.title} ${d.topic} ${d.desc} ${d.gradeLabel || ''}`.toLowerCase().includes(q)) return false;
           return true;
         });
 
@@ -154,18 +121,22 @@
           const a = document.createElement('a');
           a.className = 'card';
           a.href = d.file;
-          const badge = d.level === 'emelt'
+          const levelBadge = d.level === 'emelt'
             ? '<span class="badge">Emelt</span>'
             : d.level === 'labor'
               ? '<span class="badge">Labor</span>'
-              : '';
+              : d.level === 'alap'
+                ? '<span class="badge">Alapozó</span>'
+                : '';
+          const gradeBadge = d.gradeLabel ? `<span class="badge grade-badge">${d.gradeLabel}</span>` : '';
           const isFav = favs.has(d.file);
           a.innerHTML = `
             <div class="card-top">
               <div class="meta">
                 <span class="cat-dot" style="background:${CAT_COLOR[d.cat] || 'var(--c-blue)'}"></span>
                 <span>${d.topic.toUpperCase()}</span>
-                ${badge}
+                ${gradeBadge}
+                ${levelBadge}
               </div>
               <button type="button" class="star ${isFav ? 'on' : ''}" aria-label="Kedvenc" title="Kedvenc">${isFav ? '★' : '☆'}</button>
             </div>
@@ -189,6 +160,11 @@
           document.querySelectorAll('[data-cat]').forEach((b) => b.classList.toggle('active', b === btn));
           render();
         });
+      });
+
+      document.getElementById('gradeFilter').addEventListener('change', (e) => {
+        activeGrade = e.target.value;
+        render();
       });
 
       document.getElementById('emeltBtn').addEventListener('click', (e) => {

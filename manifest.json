@@ -1,0 +1,25 @@
+{
+  "name": "Fizikaszertár – Interaktív természettudományi szertár",
+  "short_name": "Fizikaszertár",
+  "description": "52 interaktív fizika, kémia, matematika és 3D geometria szimuláció tanórára és otthonra – internet nélkül is.",
+  "lang": "hu",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#111111",
+  "icons": [
+    {
+      "src": "./assets/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

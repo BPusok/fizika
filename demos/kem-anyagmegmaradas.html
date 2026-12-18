@@ -1,0 +1,531 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Tömegmegmaradás és egyenletrendezés — Kémia</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header>
+    <a class="back" href="../index.html">← Főoldal</a>
+    <h1>Tömegmegmaradás és egyenletrendezés</h1>
+    <div class="toolbar">
+      <button type="button" id="rxnWater" class="active">H₂ + O₂ → H₂O</button>
+      <button type="button" id="rxnMethane">CH₄ + O₂ → CO₂ + H₂O</button>
+      <button type="button" id="rxnAmmonia">N₂ + H₂ → NH₃</button>
+      <button type="button" id="rxnIron">Fe + O₂ → Fe₂O₃</button>
+      <button type="button" id="fsBtn" title="Teljes képernyő (F)">Teljes képernyő</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="canvas-wrap">
+        <canvas id="cv"></canvas>
+      </div>
+      <div class="readouts">
+        <div class="stat"><span class="label">Bal oldal tömege</span><strong id="oMassL">34 g/mol</strong></div>
+        <div class="stat"><span class="label">Jobb oldal tömege</span><strong id="oMassR">18 g/mol</strong></div>
+        <div class="stat"><span class="label">Atomszámok (bal = jobb)</span><strong id="oAtoms">H: 2=2 · O: 2≠1</strong></div>
+        <div class="stat"><span class="label">Állapot</span><strong id="oBal">Nincs egyensúlyban</strong></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="actions">
+        <button type="button" id="playBtn" class="primary">Rendezés mutatása</button>
+        <button type="button" id="resetBtn">Újra</button>
+      </div>
+
+      <div class="control" id="ctrl0">
+        <div class="control-head">
+          <label for="sC0"><span class="dot" style="background:var(--c-blue)"></span><span id="lbl0">H₂</span> együttható</label>
+          <span class="val" id="vC0">1</span>
+        </div>
+        <input type="range" id="sC0" min="1" max="6" step="1" value="1">
+      </div>
+
+      <div class="control" id="ctrl1">
+        <div class="control-head">
+          <label for="sC1"><span class="dot" style="background:var(--c-blue)"></span><span id="lbl1">O₂</span> együttható</label>
+          <span class="val" id="vC1">1</span>
+        </div>
+        <input type="range" id="sC1" min="1" max="6" step="1" value="1">
+      </div>
+
+      <div class="control" id="ctrl2">
+        <div class="control-head">
+          <label for="sC2"><span class="dot" style="background:var(--c-orange)"></span><span id="lbl2">H₂O</span> együttható</label>
+          <span class="val" id="vC2">1</span>
+        </div>
+        <input type="range" id="sC2" min="1" max="6" step="1" value="1">
+      </div>
+
+      <div class="control" id="ctrl3" style="display:none">
+        <div class="control-head">
+          <label for="sC3"><span class="dot" style="background:var(--c-orange)"></span><span id="lbl3">H₂O</span> együttható</label>
+          <span class="val" id="vC3">1</span>
+        </div>
+        <input type="range" id="sC3" min="1" max="6" step="1" value="1">
+      </div>
+
+      <details open>
+        <summary>Lavoisier törvénye</summary>
+        <div class="formulas">
+          <div>Σ m(kiindulási) = Σ m(termék)</div>
+          <div>Minden <span class="c-blue">atomfajtából</span> pontosan annyi marad a <span class="c-green">rendezett</span> egyenlet jobb oldalán, amennyi a bal oldalon volt.</div>
+        </div>
+      </details>
+
+      <div class="shortcuts">
+        Billentyűk: <strong>Szóköz</strong> rendezés mutatása · <strong>R</strong> újra · <strong>S</strong> kép mentése · <strong>H</strong> előadói mód · <strong>F</strong> teljes képernyő
+      </div>
+    </aside>
+  </main>
+
+  <script src="../js/core.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      // --- Pure stoichiometry (above // --- DOM --- for Node selfTest) ---
+      const ATOMIC_MASS = { H: 1, O: 16, C: 12, N: 14, Fe: 56 };
+
+      const REACTIONS = {
+        water: {
+          title: 'Víz szintézise',
+          species: [
+            { side: 'L', formula: 'H₂', atoms: { H: 2 } },
+            { side: 'L', formula: 'O₂', atoms: { O: 2 } },
+            { side: 'R', formula: 'H₂O', atoms: { H: 2, O: 1 } }
+          ],
+          elements: ['H', 'O'],
+          solution: [2, 1, 2]
+        },
+        methane: {
+          title: 'Metán égése',
+          species: [
+            { side: 'L', formula: 'CH₄', atoms: { C: 1, H: 4 } },
+            { side: 'L', formula: 'O₂', atoms: { O: 2 } },
+            { side: 'R', formula: 'CO₂', atoms: { C: 1, O: 2 } },
+            { side: 'R', formula: 'H₂O', atoms: { H: 2, O: 1 } }
+          ],
+          elements: ['C', 'H', 'O'],
+          solution: [1, 2, 1, 2]
+        },
+        ammonia: {
+          title: 'Ammónia szintézise',
+          species: [
+            { side: 'L', formula: 'N₂', atoms: { N: 2 } },
+            { side: 'L', formula: 'H₂', atoms: { H: 2 } },
+            { side: 'R', formula: 'NH₃', atoms: { N: 1, H: 3 } }
+          ],
+          elements: ['N', 'H'],
+          solution: [1, 3, 2]
+        },
+        iron: {
+          title: 'Vas oxidációja (rozsdásodás)',
+          species: [
+            { side: 'L', formula: 'Fe', atoms: { Fe: 1 } },
+            { side: 'L', formula: 'O₂', atoms: { O: 2 } },
+            { side: 'R', formula: 'Fe₂O₃', atoms: { Fe: 2, O: 3 } }
+          ],
+          elements: ['Fe', 'O'],
+          solution: [4, 3, 2]
+        }
+      };
+
+      function checkBalance(rxnKey, coeffs) {
+        const rxn = REACTIONS[rxnKey];
+        const leftAtoms = {};
+        const rightAtoms = {};
+        for (const el of rxn.elements) {
+          leftAtoms[el] = 0;
+          rightAtoms[el] = 0;
+        }
+        let massLeft = 0;
+        let massRight = 0;
+
+        rxn.species.forEach((sp, idx) => {
+          const k = Math.max(0, Number(coeffs[idx]) || 0);
+          const target = sp.side === 'L' ? leftAtoms : rightAtoms;
+          let spMass = 0;
+          for (const el of Object.keys(sp.atoms)) {
+            target[el] = (target[el] || 0) + k * sp.atoms[el];
+            spMass += sp.atoms[el] * ATOMIC_MASS[el];
+          }
+          if (sp.side === 'L') massLeft += k * spMass;
+          else massRight += k * spMass;
+        });
+
+        const balanced = rxn.elements.every((el) => leftAtoms[el] === rightAtoms[el]) && massLeft > 0;
+        return { leftAtoms, rightAtoms, massLeft, massRight, balanced };
+      }
+
+      function selfTest() {
+        const wOk = checkBalance('water', [2, 1, 2]);
+        console.assert(wOk.balanced && wOk.massLeft === 36 && wOk.massRight === 36, 'Water [2,1,2] must balance at 36');
+        const wNo = checkBalance('water', [1, 1, 1]);
+        console.assert(!wNo.balanced, 'Water [1,1,1] must be unbalanced');
+
+        const mOk = checkBalance('methane', [1, 2, 1, 2]);
+        console.assert(mOk.balanced && mOk.massLeft === 80 && mOk.massRight === 80, 'Methane [1,2,1,2] must balance at 80');
+
+        const aOk = checkBalance('ammonia', [1, 3, 2]);
+        console.assert(aOk.balanced && aOk.massLeft === 34 && aOk.massRight === 34, 'Ammonia [1,3,2] must balance at 34');
+
+        const iOk = checkBalance('iron', [4, 3, 2]);
+        console.assert(iOk.balanced && iOk.massLeft === 320 && iOk.massRight === 320, 'Iron [4,3,2] must balance at 320');
+      }
+      selfTest();
+
+      // --- DOM ---
+      const { $, setupCanvas, bindSlider, updateSliderFill, bindShortcuts } = window.Phys;
+      const cv = $('cv');
+
+      const ATOM_STYLE = {
+        H: { r: 6.5, fill: '#56b4e9', stroke: '#0072b2', text: '#111111' },
+        O: { r: 9.0, fill: '#d55e00', stroke: '#8c3b00', text: '#ffffff' },
+        C: { r: 9.5, fill: '#3f3f46', stroke: '#111111', text: '#ffffff' },
+        N: { r: 9.0, fill: '#0072b2', stroke: '#004770', text: '#ffffff' },
+        Fe: { r: 10.5, fill: '#e69f00', stroke: '#9a6800', text: '#111111' }
+      };
+
+      const st = { rxn: 'water', coeffs: [1, 1, 1, 1], tilt: 0, targetTilt: 0 };
+
+      function syncSliders() {
+        const rxn = REACTIONS[st.rxn];
+        for (let i = 0; i < 4; i++) {
+          const ctrl = $(`ctrl${i}`);
+          if (i < rxn.species.length) {
+            ctrl.style.display = '';
+            $(`lbl${i}`).textContent = rxn.species[i].formula;
+            $(`sC${i}`).value = st.coeffs[i];
+            $(`vC${i}`).textContent = String(st.coeffs[i]);
+            updateSliderFill($(`sC${i}`));
+          } else {
+            ctrl.style.display = 'none';
+          }
+        }
+      }
+
+      function drawAtom(ctx, x, y, el) {
+        const s = ATOM_STYLE[el];
+        ctx.fillStyle = s.fill;
+        ctx.strokeStyle = s.stroke;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(x, y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = s.text;
+        ctx.font = `700 ${el.length > 1 ? 8 : 9}px system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(el, x, y + 0.5);
+      }
+
+      function drawMolecule(ctx, cx, cy, formula) {
+        if (formula === 'H₂') {
+          drawAtom(ctx, cx - 6, cy, 'H');
+          drawAtom(ctx, cx + 6, cy, 'H');
+        } else if (formula === 'O₂') {
+          drawAtom(ctx, cx - 8, cy, 'O');
+          drawAtom(ctx, cx + 8, cy, 'O');
+        } else if (formula === 'N₂') {
+          drawAtom(ctx, cx - 8, cy, 'N');
+          drawAtom(ctx, cx + 8, cy, 'N');
+        } else if (formula === 'H₂O') {
+          drawAtom(ctx, cx, cy - 3, 'O');
+          drawAtom(ctx, cx - 10, cy + 5, 'H');
+          drawAtom(ctx, cx + 10, cy + 5, 'H');
+        } else if (formula === 'CH₄') {
+          drawAtom(ctx, cx, cy, 'C');
+          drawAtom(ctx, cx - 10, cy - 8, 'H');
+          drawAtom(ctx, cx + 10, cy - 8, 'H');
+          drawAtom(ctx, cx - 10, cy + 8, 'H');
+          drawAtom(ctx, cx + 10, cy + 8, 'H');
+        } else if (formula === 'CO₂') {
+          drawAtom(ctx, cx - 13, cy, 'O');
+          drawAtom(ctx, cx + 13, cy, 'O');
+          drawAtom(ctx, cx, cy, 'C');
+        } else if (formula === 'NH₃') {
+          drawAtom(ctx, cx, cy - 4, 'N');
+          drawAtom(ctx, cx - 11, cy + 6, 'H');
+          drawAtom(ctx, cx, cy + 9, 'H');
+          drawAtom(ctx, cx + 11, cy + 6, 'H');
+        } else if (formula === 'Fe') {
+          drawAtom(ctx, cx, cy, 'Fe');
+        } else if (formula === 'Fe₂O₃') {
+          drawAtom(ctx, cx - 9, cy - 6, 'O');
+          drawAtom(ctx, cx + 9, cy - 6, 'O');
+          drawAtom(ctx, cx, cy + 8, 'O');
+          drawAtom(ctx, cx - 11, cy + 2, 'Fe');
+          drawAtom(ctx, cx + 11, cy + 2, 'Fe');
+        }
+      }
+
+      function drawClusterOnPan(ctx, panX, panY, panW, list) {
+        const cols = Math.max(2, Math.min(4, Math.floor(panW / 44)));
+        const cellW = panW / cols;
+        const rowH = 30;
+        list.forEach((formula, idx) => {
+          const row = Math.floor(idx / cols);
+          const col = idx % cols;
+          const itemsInRow = Math.min(cols, list.length - row * cols);
+          const startX = panX - ((itemsInRow - 1) * cellW) * 0.5;
+          const mx = startX + col * cellW;
+          const my = panY - 18 - row * rowH;
+          drawMolecule(ctx, mx, my, formula);
+        });
+      }
+
+      function draw() {
+        const { ctx, w, h } = setupCanvas(cv);
+        ctx.clearRect(0, 0, w, h);
+
+        const rxn = REACTIONS[st.rxn];
+        const res = checkBalance(st.rxn, st.coeffs);
+        const diffMass = res.massRight - res.massLeft;
+        const maxRef = Math.max(40, Math.max(res.massLeft, res.massRight));
+        st.targetTilt = res.balanced ? 0 : Math.max(-0.22, Math.min(0.22, (diffMass / maxRef) * 0.5));
+
+        const cx = w * 0.5;
+
+        // Top equation banner
+        const leftParts = rxn.species
+          .map((sp, i) => ({ sp, k: st.coeffs[i] }))
+          .filter((x) => x.sp.side === 'L')
+          .map((x) => `${x.k} ${x.sp.formula}`)
+          .join('  +  ');
+        const rightParts = rxn.species
+          .map((sp, i) => ({ sp, k: st.coeffs[i] }))
+          .filter((x) => x.sp.side === 'R')
+          .map((x) => `${x.k} ${x.sp.formula}`)
+          .join('  +  ');
+
+        ctx.fillStyle = res.balanced ? '#009e73' : '#111111';
+        ctx.font = '700 22px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText(`${leftParts}   →   ${rightParts}`, cx, 16);
+
+        if (res.balanced) {
+          ctx.fillStyle = 'rgba(0,158,115,0.14)';
+          ctx.strokeStyle = '#009e73';
+          ctx.lineWidth = 1.6;
+          const bw = 246, bh = 26;
+          ctx.fillRect(cx - bw / 2, 48, bw, bh);
+          ctx.strokeRect(cx - bw / 2, 48, bw, bh);
+          ctx.fillStyle = '#009e73';
+          ctx.font = '700 13px system-ui, sans-serif';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('✓ RENDEZETT EGYENLET!', cx, 61);
+        } else {
+          ctx.fillStyle = '#737373';
+          ctx.font = '600 12px system-ui, sans-serif';
+          ctx.textBaseline = 'top';
+          ctx.fillText(`${rxn.title} — állítsd be az együtthatókat úgy, hogy a két serpenyő kiegyensúlyozott legyen!`, cx, 50);
+        }
+
+        // Two-pan balance geometry
+        const barsH = Math.min(132, 34 + rxn.elements.length * 28);
+        const pivotY = Math.max(150, h - barsH - 115);
+        const beamHalf = Math.min(220, w * 0.30);
+        const panW = Math.min(196, w * 0.28);
+        const dropLen = 58;
+
+        // Fulcrum base & triangle
+        const baseY = pivotY + 102;
+        ctx.fillStyle = '#111111';
+        ctx.beginPath();
+        ctx.moveTo(cx, pivotY);
+        ctx.lineTo(cx - 22, baseY);
+        ctx.lineTo(cx + 22, baseY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillRect(cx - 56, baseY, 112, 8);
+
+        // Tilting beam
+        const lx = cx - Math.cos(st.tilt) * beamHalf;
+        const ly = pivotY - Math.sin(st.tilt) * beamHalf;
+        const rx = cx + Math.cos(st.tilt) * beamHalf;
+        const ry = pivotY + Math.sin(st.tilt) * beamHalf;
+
+        ctx.strokeStyle = res.balanced ? '#009e73' : '#111111';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(lx, ly);
+        ctx.lineTo(rx, ry);
+        ctx.stroke();
+
+        // Center pivot pin
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(cx, pivotY, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Pans hanging vertically from beam ends
+        const drawPan = (px, py, mass, sideColor, molecules) => {
+          const panY = py + dropLen;
+          ctx.strokeStyle = '#737373';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(px, py);
+          ctx.lineTo(px - panW * 0.42, panY);
+          ctx.moveTo(px, py);
+          ctx.lineTo(px + panW * 0.42, panY);
+          ctx.stroke();
+
+          ctx.strokeStyle = sideColor;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(px - panW * 0.5, panY);
+          ctx.lineTo(px + panW * 0.5, panY);
+          ctx.stroke();
+
+          drawClusterOnPan(ctx, px, panY, panW, molecules);
+
+          ctx.fillStyle = sideColor;
+          ctx.font = '700 13px ui-monospace, Consolas, monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'top';
+          ctx.fillText(`${mass} g/mol`, px, panY + 9);
+        };
+
+        const leftMols = [];
+        const rightMols = [];
+        rxn.species.forEach((sp, i) => {
+          const arr = sp.side === 'L' ? leftMols : rightMols;
+          for (let c = 0; c < st.coeffs[i]; c++) arr.push(sp.formula);
+        });
+
+        drawPan(lx, ly, res.massLeft, res.balanced ? '#009e73' : '#0072b2', leftMols);
+        drawPan(rx, ry, res.massRight, res.balanced ? '#009e73' : '#d55e00', rightMols);
+
+        // --- Bottom: Atom-by-atom tally bars ---
+        const areaTop = h - barsH;
+        const padX = Math.max(36, w * 0.08);
+        const barMaxW = Math.min(260, (w - padX * 2 - 120) * 0.5);
+        const midX = cx;
+
+        ctx.strokeStyle = '#e5e5e5';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(padX, areaTop - 6);
+        ctx.lineTo(w - padX, areaTop - 6);
+        ctx.stroke();
+
+        ctx.fillStyle = '#525252';
+        ctx.font = '600 11px system-ui, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'top';
+        ctx.fillText('Bal oldal (atomdb)', midX - 42, areaTop + 2);
+        ctx.textAlign = 'left';
+        ctx.fillText('Jobb oldal (atomdb)', midX + 42, areaTop + 2);
+
+        const maxCount = Math.max(
+          4,
+          ...rxn.elements.map((el) => Math.max(res.leftAtoms[el], res.rightAtoms[el]))
+        );
+
+        rxn.elements.forEach((el, idx) => {
+          const rowY = areaTop + 32 + idx * 28;
+          const lc = res.leftAtoms[el];
+          const rc = res.rightAtoms[el];
+          const ok = lc === rc;
+          const lw = (lc / maxCount) * barMaxW;
+          const rw = (rc / maxCount) * barMaxW;
+
+          // Center element symbol badge
+          ctx.fillStyle = ok ? '#009e73' : '#111111';
+          ctx.font = '700 13px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(el, midX, rowY);
+
+          // Left bar
+          ctx.fillStyle = ok ? '#009e73' : '#0072b2';
+          ctx.fillRect(midX - 28 - lw, rowY - 8, lw, 16);
+          ctx.fillStyle = '#111111';
+          ctx.font = '700 11px ui-monospace, Consolas, monospace';
+          ctx.textAlign = 'right';
+          ctx.fillText(String(lc), midX - 34 - lw, rowY);
+
+          // Right bar
+          ctx.fillStyle = ok ? '#009e73' : '#d55e00';
+          ctx.fillRect(midX + 28, rowY - 8, rw, 16);
+          ctx.fillStyle = '#111111';
+          ctx.textAlign = 'left';
+          ctx.fillText(String(rc), midX + 34 + rw, rowY);
+        });
+
+        // Update readouts
+        $('oMassL').textContent = `${res.massLeft} g/mol`;
+        $('oMassR').textContent = `${res.massRight} g/mol`;
+        $('oAtoms').textContent = rxn.elements
+          .map((el) => `${el}: ${res.leftAtoms[el]}${res.leftAtoms[el] === res.rightAtoms[el] ? '=' : '≠'}${res.rightAtoms[el]}`)
+          .join(' · ');
+        $('oBal').textContent = res.balanced ? 'Rendezett ✓' : 'Nincs egyensúlyban';
+      }
+
+      for (let i = 0; i < 4; i++) {
+        bindSlider(`sC${i}`, `vC${i}`, (v) => String(Math.round(v)), (v) => {
+          st.coeffs[i] = Math.round(v);
+          draw();
+        });
+      }
+
+      const rxnBtns = [
+        ['rxnWater', 'water'],
+        ['rxnMethane', 'methane'],
+        ['rxnAmmonia', 'ammonia'],
+        ['rxnIron', 'iron']
+      ];
+      rxnBtns.forEach(([id, key]) => {
+        $(id).addEventListener('click', () => {
+          st.rxn = key;
+          st.coeffs = [1, 1, 1, 1];
+          rxnBtns.forEach(([bid]) => $(bid).classList.toggle('active', bid === id));
+          syncSliders();
+          draw();
+        });
+      });
+
+      const showSolution = () => {
+        const sol = REACTIONS[st.rxn].solution;
+        for (let i = 0; i < sol.length; i++) st.coeffs[i] = sol[i];
+        syncSliders();
+        draw();
+      };
+      const resetAll = () => {
+        st.coeffs = [1, 1, 1, 1];
+        syncSliders();
+        draw();
+      };
+      $('playBtn').addEventListener('click', showSolution);
+      $('resetBtn').addEventListener('click', resetAll);
+      bindShortcuts({ onPlay: showSolution, onReset: resetAll });
+
+      function tick() {
+        const diff = st.targetTilt - st.tilt;
+        if (Math.abs(diff) > 0.0005) {
+          st.tilt += diff * 0.14;
+          draw();
+        }
+        requestAnimationFrame(tick);
+      }
+
+      syncSliders();
+      window.addEventListener('resize', draw);
+      draw();
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>
